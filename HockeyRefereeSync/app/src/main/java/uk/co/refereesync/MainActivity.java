@@ -232,7 +232,7 @@ public final class MainActivity extends Activity {
         int old=scroll==null?0:scroll.getScrollY();scroll=new ScrollView(this);scroll.setBackgroundColor(0xfff1f4f6);
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(18),dp(16),dp(28));
         scroll.addView(body);setContentView(scroll);
-        body.addView(label("REFEREE SYNC LAB · 1.2 diagnostics",13,orange,true));body.addView(label("Hockey match",28,navy,true));
+        body.addView(label("REFEREE SYNC LAB · 1.3 Android TLS",13,orange,true));body.addView(label("Hockey match",28,navy,true));
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
         body.addView(label((view.connected?"● "+view.transport:"○ Offline")+" · "+view.notice,14,muted,false));
         MatchState m=view.state;
