@@ -71,3 +71,8 @@ wait "$host" || true
 grep -E 'INSTRUMENTATION_(RESULT|CODE):| WIFI ' "$TMP/host" "$TMP/guest" | tr -d '\r' || true
 grep -q 'result=PASS host' "$TMP/host" && grep -q 'result=PASS guest' "$TMP/guest" || { echo "Two-device test failed"; exit 1; }
 echo "PASS: installed Android services paired and exchanged goals in both directions"
+for dev in emulator-5554 emulator-5556; do
+ timeout 120 "$ADB" -s "$dev" shell am instrument -w -r -e role reset uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/reset" 2>&1
+ grep -q 'result=PASS reset' "$TMP/reset" || { echo "Cold-start reset failed on $dev"; exit 1; }
+ echo "PASS cold-start reset $dev"
+done
