@@ -52,9 +52,9 @@ for i in $(seq 1 120); do
 done
 [[ ${#code} == 64 ]] || { echo "Host did not start listening"; exit 1; }
 # Never print or upload the ephemeral pairing secret.
-timeout 300 "$ADB" -s emulator-5556 shell am instrument -w -r -e role guest -e code "$code" -e ip "$ip" uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/guest" 2>&1
+timeout 240 "$ADB" -s emulator-5556 shell am instrument -w -r -e role guest -e code "$code" -e ip "$ip" uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/guest" 2>&1
 unset code
 wait "$host" || true
-grep -E 'INSTRUMENTATION_(RESULT|CODE):' "$TMP/host" "$TMP/guest" | tr -d '\r' || true
+grep -E 'INSTRUMENTATION_(RESULT|CODE):| WIFI ' "$TMP/host" "$TMP/guest" | tr -d '\r' || true
 grep -q 'result=PASS host' "$TMP/host" && grep -q 'result=PASS guest' "$TMP/guest" || { echo "Two-device test failed"; exit 1; }
 echo "PASS: installed Android services paired and exchanged goals in both directions"

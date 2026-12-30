@@ -34,7 +34,7 @@ public class PairTest extends Instrumentation {
  void edit(String team)throws Exception{engine(s->{call(get(s,"session"),"edit",new Class[]{String.class,String.class,String.class},"GOAL",team,"");return null;});}
  interface Check {boolean ok()throws Exception;}
  void waitFor(String what,Check check)throws Exception{
-  long end=SystemClock.elapsedRealtime()+180000;
+  long end=SystemClock.elapsedRealtime()+120000;
   while(SystemClock.elapsedRealtime()<end){if(check.ok())return;Thread.sleep(1000);}
   String notice=(String)engine(s->get(get(s,"session"),"notice"));
   throw new Exception("timeout "+what+"; status="+notice);
@@ -74,6 +74,19 @@ public class PairTest extends Instrumentation {
    }
    result.putString("result","PASS "+(host?"host":"guest")+" score "+score("A")+":"+score("B"));
    finish(Activity.RESULT_OK,result);
-  }catch(Throwable e){result.putString("result","FAIL "+e.getClass().getSimpleName()+" "+e.getMessage());finish(Activity.RESULT_CANCELED,result);}
+  }catch(Throwable e){
+   result.putString("result","FAIL "+e.getClass().getSimpleName()+" "+e.getMessage());
+   try{
+    Class<?> log=Class.forName("uk.co.refereesync.DiagLog",true,getTargetContext().getClassLoader());
+    String snapshot=(String)log.getMethod("snapshot").invoke(null);
+    String[] lines=snapshot.split("\n");StringBuilder safe=new StringBuilder();
+    int count=0;
+    for(int i=lines.length-1;i>=0&&count<20;i--){
+     if(lines[i].contains(" WIFI ")){safe.insert(0,lines[i]+"\n");count++;}
+    }
+    result.putString("wifiDiagnostics",safe.toString());
+   }catch(Throwable ignored){}
+   finish(Activity.RESULT_CANCELED,result);
+  }
  }
 }

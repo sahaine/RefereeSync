@@ -204,7 +204,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         try{session.disconnected();session.notice=reason;}catch(RuntimeException e){fatal="Storage failure; editing paused";}
         if(fatal.isEmpty()&&!session.host&&(retryDevice!=null||!retryIp.isEmpty())&&!retryScheduled){
             long delay=retryBudget.nextDelayMs();
-            if(delay<0){session.notice="Reconnect attempts exhausted; connect manually";publish();return;}
+            if(delay<0){session.notice=reason+" · retries exhausted; connect manually";publish();return;}
             retryScheduled=true;int token=retryToken;
             session.notice=reason+" · retry in "+(delay/1000)+"s";
             engine.postDelayed(()->{
