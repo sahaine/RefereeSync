@@ -1,0 +1,265 @@
+package uk.co.refereesync;
+
+import android.annotation.SuppressLint;
+import android.app.*;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.content.*;
+import android.os.*;
+import java.io.File;
+import java.util.UUID;
+import java.util.function.*;
+
+/** Owns the match on one serial worker, independently of the Activity. */
+@SuppressLint("MissingPermission")
+public final class MatchService extends Service implements MatchTransport.Listener {
+    public static final String START="uk.co.refereesync.START",END="uk.co.refereesync.END";
+    private static final int NOTIFICATION=71;
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private HandlerThread thread;private Handler engine;
+    private final LongSupplier now=SystemClock::elapsedRealtime;
+    private final IBinder binder=new LocalBinder();
+    private volatile Consumer<ViewState> observer;
+    private final java.util.concurrent.atomic.AtomicReference<ViewState> latest=new java.util.concurrent.atomic.AtomicReference<>();
+    private final java.util.concurrent.atomic.AtomicBoolean posted=new java.util.concurrent.atomic.AtomicBoolean();
+    Session session;BluetoothLink bluetooth;WifiLink wifi;MatchTransport active;
+    private Outage outage;private JournalStore journal;private SharedPreferences prefs;
+    private String fatal="",lastHealth="",lastCode="";
+    private boolean foreground=false;
+    private int retryToken=0;
+    private final RetryBudget retryBudget=new RetryBudget();
+    private boolean retryScheduled=false;
+    private String retryIp="",retryCode="";
+    private BluetoothDevice retryDevice;
+    public final class LocalBinder extends Binder { MatchService service(){return MatchService.this;} }
+    public static final class ViewState {
+        public final MatchState state;
+        public final boolean host,connected,ready,frozen,editable,simulation,usingWifi,reconnecting;
+        public final int pending,queueDepth;public final long rttMs,queueHighWater,queueMaxAgeMs,peerConfirmedRevision;
+        public final String notice,health,transport,code,addresses,review;
+        ViewState(MatchService s){
+            Session m=s.session;state=m==null||m.state==null?null:m.state.copy(s.now);
+            peerConfirmedRevision=m==null?-1:m.peerConfirmedRevision();rttMs=m==null?-1:m.roundTripMs();queueDepth=s.active==null?0:s.active.queueDepth();
+            queueHighWater=s.active==null?0:s.active.queueHighWater();queueMaxAgeMs=s.active==null?0:s.active.queueMaxAgeMs();
+            review=m==null||m.reviewIntent()==null?"":m.reviewIntent().kind+" · "+m.reviewIntent().team;
+            host=m!=null&&m.host;connected=m!=null&&m.connected;ready=m!=null&&m.ready;
+            frozen=m==null||m.frozen;editable=m!=null&&m.canEdit()&&m.reviewIntent()==null;pending=m==null?0:m.pendingCount();
+            notice=!s.fatal.isEmpty()?s.fatal:m==null?"Starting":m.notice;
+            health=m==null?"Starting":m.syncHealth();simulation=s.outage!=null&&s.outage.active();
+            reconnecting=s.retryScheduled;usingWifi=s.active==s.wifi;transport=s.active==null?"None":s.active.name();
+            code=s.wifi==null?"":s.wifi.pairingCode();addresses=code.isEmpty()?"":WifiLink.localAddresses();
+        }
+    }
+    @Override public void onCreate(){
+        super.onCreate();thread=new HandlerThread("match-engine");thread.start();engine=new Handler(thread.getLooper());
+        engine.post(()->{try{initialize();publish();engine.post(tick);}catch(RuntimeException e){fatal="Could not restore match safely.";publish();}});
+    }
+    @Override public IBinder onBind(Intent i){return binder;}
+    @Override public int onStartCommand(Intent i,int flags,int startId){
+        if(i!=null&&END.equals(i.getAction())){
+            perform(MatchService::end);return START_NOT_STICKY;
+        }
+        if(!foreground){
+            NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+            if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel("match","Active match",NotificationManager.IMPORTANCE_LOW));
+            PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+            PendingIntent end=PendingIntent.getService(this,1,new Intent(this,MatchService.class).setAction(END),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,"match"):new Notification.Builder(this);
+            Notification n=b.setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("RefereeSync match active")
+                .setContentText("Open match controls or stop the connection").setContentIntent(open)
+                .setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop connection",end).build()).build();
+            if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION,n,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+            else startForeground(NOTIFICATION,n);
+            foreground=true;
+        }
+        return START_NOT_STICKY;
+    }
+    public void metrics(Consumer<String> result){
+        engine.post(()->{
+            String m="RTT: "+(session==null||session.roundTripMs()<0?"not measured":session.roundTripMs()+" ms")+
+                "\nOutgoing queue: "+(active==null?0:active.queueDepth())+
+                "\nQueue high-water: "+(active==null?0:active.queueHighWater())+
+                "\nMaximum queued age: "+(active==null?0:active.queueMaxAgeMs())+" ms";
+            ui.post(()->result.accept(m));
+        });
+    }
+    public void observe(Consumer<ViewState> o){
+        observer=o;if(o!=null)ui.post(()->{if(observer==o&&latest.get()!=null)o.accept(latest.get());});
+    }
+    private String signature(){
+        Session m=session;if(m==null)return fatal;
+        return fatal+"|"+m.displayFingerprint()+"|"+retryScheduled+"|"+
+            (wifi==null?"":wifi.pairingCode())+"|"+(outage!=null&&outage.active())+"|"+(active==wifi);
+    }
+    private String lastSignature="";
+    private void publish(){
+        String sig=signature();if(sig.equals(lastSignature))return;lastSignature=sig;
+        ViewState v=new ViewState(this);latest.set(v);lastHealth=v.health;lastCode=v.code;
+        if(posted.compareAndSet(false,true))ui.post(()->{
+            posted.set(false);Consumer<ViewState> o=observer;if(o!=null)o.accept(latest.get());
+        });
+    }
+    /** Commands are serialized with incoming frames, persistence and ownership changes. */
+    public void perform(Consumer<MatchService> action){
+        if(engine==null)return;
+        engine.post(()->{
+            try{if(session!=null)action.accept(this);}
+            catch(RuntimeException e){DiagLog.e("ENGINE","command failed "+e.getClass().getSimpleName());
+                if(session!=null){session.frozen=true;session.quarantined=true;session.notice="Operation failed; review sync state";}
+                if(active!=null)active.stop();}
+            publish();
+        });
+    }
+    private void clearPrototypeMatch(){
+        for(String name:new String[]{"journal-v1","match-store"}){
+            File dir=new File(getFilesDir(),name);
+            if(dir.exists()){
+                File[] entries=dir.listFiles();
+                if(entries==null)throw new IllegalStateException("Cannot reset prototype storage");
+                for(File entry:entries)if(!entry.delete())throw new IllegalStateException("Cannot reset prototype storage");
+                if(!dir.delete())throw new IllegalStateException("Cannot reset prototype storage");
+            }
+        }
+        getSharedPreferences("match",MODE_PRIVATE).edit().clear().commit();
+        PairingPhotoProvider.file(this).delete();
+        DiagLog.i("APP","prototype cold start: match state cleared");
+    }
+    private void initialize(){
+        DiagLog.init(this);prefs=getSharedPreferences("match",MODE_PRIVATE);
+        // Lab prototype: a newly created service starts a fresh match.
+        // An already-running foreground service keeps its active match.
+        clearPrototypeMatch();
+        journal=new JournalStore(new File(getFilesDir(),"journal-v1"));
+        bluetooth=BluetoothAdapter.getDefaultAdapter()==null?null:new BluetoothLink(BluetoothAdapter.getDefaultAdapter(),this,engine);
+        wifi=new WifiLink(this,this,engine);active=bluetooth;
+        try{
+            JournalStore.Loaded loaded=journal.load();String saved=loaded==null?"":loaded.value;
+            boolean fallback=loaded!=null&&loaded.fallback;
+            if(loaded==null){
+                MatchStore.Loaded legacy=new MatchStore(new File(getFilesDir(),"match-store")).load();
+                saved=legacy==null?prefs.getString("session",""):legacy.value;
+                fallback=legacy!=null&&legacy.fallback;
+            }
+            if(saved!=null&&!saved.isEmpty()){
+                session=make(Wire.unpack(saved)[0].equals("H"));session.restore(saved);
+                if(fallback)session.holdForRecovery();
+                if(loaded==null)journal.save(session.save());
+            }
+        }catch(Exception e){fatal="Saved match needs manual recovery. Files preserved.";DiagLog.e("STORE","restore failed");}
+        if(session==null)session=make(false);
+        outage=new Outage(now,s->{if(active!=null)active.send(s);},
+            ()->{session.disconnected();session.notice="Simulated connection drop";},
+            ()->{session.connected();session.notice="Simulated link restored";},
+            ()->{if(active!=null)active.stop();session.disconnected();session.notice="Simulation timed out";},
+            s->DiagLog.i("SIM",s));
+    }
+    private Session make(boolean host){
+        return new Session(host,now,s->{if(active!=null)active.send(s);},this::save,s->DiagLog.i("SESSION",s));
+    }
+    private void save(){
+        if(fatal.length()>0)throw new IllegalStateException(fatal);
+        try{journal.save(session.save());}
+        catch(Exception e){fatal="Storage failure. Editing paused; preserve the match files.";
+            session.frozen=true;session.quarantined=true;session.notice=fatal;
+            if(active!=null)active.stop();throw new IllegalStateException(fatal,e);}
+    }
+    private final Runnable tick=new Runnable(){public void run(){
+        try{
+            if(session!=null&&fatal.isEmpty()){
+                if(outage!=null)outage.tick();
+                String old=session.notice;
+                if(session.checkTimeouts()){
+                    if(active!=null)active.stop();if(outage!=null)outage.reset();
+                    closed("Connection timed out");
+                }
+                String code=wifi==null?"":wifi.pairingCode();
+                if(!old.equals(session.notice)||!session.syncHealth().equals(lastHealth)||!code.equals(lastCode))publish();
+            }
+        }catch(RuntimeException e){DiagLog.e("ENGINE","tick failed");publish();}
+        engine.postDelayed(this,250);
+    }};
+    @Override public void opened(String name,String address){
+        retryScheduled=false;retryToken++;
+        if(session.connected){try{session.disconnected();}catch(RuntimeException e){fatal="Storage failure; editing paused";publish();return;}}
+        if(session.host&&active==bluetooth){
+            String peer=prefs.getString("peer","");
+            if(!peer.isEmpty()&&!peer.equals(address)){stopLink();session.notice="Different Bluetooth peer rejected";publish();return;}
+            prefs.edit().putString("peer",address).apply();
+        }
+        try{session.connected();session.notice=name+" connected";}catch(RuntimeException e){fatal="Storage failure; editing paused";}
+        publish();
+    }
+    @Override public void frame(String frame){
+        try{if(outage==null||!outage.consume(frame))session.receive(frame);
+            if(!session.host&&session.ready&&!session.quarantined)retryBudget.reset();
+        }
+        catch(RuntimeException e){fatal="Storage or protocol failure; editing paused";session.frozen=true;session.quarantined=true;if(active!=null)active.stop();}
+        publish();
+    }
+    @Override public void status(String stage){
+        if(session!=null&&!session.connected){session.notice=stage;publish();}
+    }
+    @Override public void closed(String reason){
+        if(outage!=null)outage.reset();
+        try{session.disconnected();session.notice=reason;}catch(RuntimeException e){fatal="Storage failure; editing paused";}
+        if(fatal.isEmpty()&&!session.host&&(retryDevice!=null||!retryIp.isEmpty())&&!retryScheduled){
+            long delay=retryBudget.nextDelayMs();
+            if(delay<0){session.notice="Reconnect attempts exhausted; connect manually";publish();return;}
+            retryScheduled=true;int token=retryToken;
+            session.notice=reason+" · retry in "+(delay/1000)+"s";
+            engine.postDelayed(()->{
+                if(token!=retryToken||!retryScheduled)return;
+                retryScheduled=false;session.notice="Reconnecting";
+                if(active==wifi&&!retryIp.isEmpty())wifi.connect(retryIp,retryCode);
+                else if(active==bluetooth&&retryDevice!=null)bluetooth.connect(retryDevice);
+                publish();
+            },delay);
+        }
+        publish();
+    }
+    void stopLink(){
+        retryToken++;retryScheduled=false;retryBudget.reset();retryIp="";retryCode="";retryDevice=null;
+        if(outage!=null)outage.reset();if(active!=null)active.stop();session.disconnected();
+    }
+    void newHost(boolean useWifi){
+        if(!fatal.isEmpty())return;
+        stopLink();session=make(true);prefs.edit().remove("peer").apply();
+        active=useWifi?wifi:bluetooth;save();
+        if(active==null){session.notice="Bluetooth unavailable";return;}
+        session.notice="Listening";if(useWifi)wifi.listen();else bluetooth.listen();
+    }
+    void listen(boolean useWifi){
+        if(!session.host)return;stopLink();active=useWifi?wifi:bluetooth;
+        if(active==null){session.notice="Bluetooth unavailable";return;}
+        session.notice="Listening";if(useWifi)wifi.listen();else bluetooth.listen();
+    }
+    void joinWifi(String ip,String code){
+        if(session.host)return;stopLink();active=wifi;session.notice="Connecting";retryIp=ip;retryCode=code;wifi.connect(ip,code);
+    }
+    void joinBluetooth(BluetoothDevice d){
+        if(session.host||bluetooth==null)return;stopLink();active=bluetooth;session.notice="Connecting";retryDevice=d;bluetooth.connect(d);
+    }
+    void newJoin(){
+        stopLink();session=make(false);prefs.edit().remove("peer").apply();save();
+    }
+    void end(){
+        stopLink();session.notice="Connection stopped";
+        ui.post(()->{stopForeground(STOP_FOREGROUND_REMOVE);foreground=false;stopSelf();});
+    }
+    void simulate(int seconds){if(outage!=null&&session.connected&&session.ready)outage.begin(seconds);}
+    void independent(){
+        if(session.state==null)return;
+        MatchState copy=session.state.copy(now);stopLink();session=make(true);
+        copy.session=UUID.randomUUID().toString();copy.owner="H";copy.epoch=1;copy.revision=0;
+        session.state=copy;session.notice="Independent local copy";prefs.edit().remove("peer").apply();save();
+    }
+    @Override public void onDestroy(){
+        if(engine!=null)engine.post(()->{
+            engine.removeCallbacks(tick);
+            if(bluetooth!=null)bluetooth.destroy();if(wifi!=null)wifi.destroy();
+            try{if(session!=null)session.disconnected();}catch(RuntimeException ignored){}
+            thread.quitSafely();
+        });
+        observer=null;super.onDestroy();
+    }
+}

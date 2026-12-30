@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p build/protocol-test
+SRC=app/src/main/java/uk/co/refereesync
+java -m jdk.compiler/com.sun.tools.javac.Main -d build/protocol-test \
+  "$SRC/Wire.java" "$SRC/MatchState.java" "$SRC/Session.java" "$SRC/Outage.java" "$SRC/LanAuth.java" "$SRC/ScenarioSuite.java" "$SRC/PacketCodec.java" "$SRC/CompactFrames.java" "$SRC/StreamGuard.java" "$SRC/RetryBudget.java" "$SRC/TlsChannel.java" "$SRC/JournalStore.java" "$SRC/BoundedWriter.java" "$SRC/MatchStore.java" \
+  tests/ProtocolTest.java tests/TcpIntegrationTest.java tests/ScenarioRunner.java tests/SocketFailureTest.java tests/BandwidthBenchmark.java tests/CodecTest.java tests/HardeningTest.java tests/DurableFaultTest.java tests/SecureChannel.java tests/ArchitectureTest.java tests/TlsIntegrationTest.java tests/TransferBenchmark.java tests/CompactFramesTest.java tests/CompactBenchmark.java tests/SafetyRegressionTest.java
+java -cp build/protocol-test SafetyRegressionTest
+java -cp build/protocol-test CompactFramesTest
+java -cp build/protocol-test ArchitectureTest
+if [ ! -f build/protocol-test/tls-test.p12 ]; then
+  keytool -genkeypair -alias test -keyalg EC -groupname secp256r1 -storetype PKCS12 -keystore build/protocol-test/tls-test.p12 -storepass testpass -keypass testpass -dname CN=RefereeSyncTest -validity 30 >/dev/null 2>&1
+fi
+java -cp build/protocol-test TlsIntegrationTest build/protocol-test/tls-test.p12
+java -cp build/protocol-test HardeningTest
+java -cp build/protocol-test DurableFaultTest
+java -cp build/protocol-test ProtocolTest
+java -cp build/protocol-test TcpIntegrationTest
+java -cp build/protocol-test SocketFailureTest
+java -cp build/protocol-test CodecTest
+java -cp build/protocol-test ScenarioRunner "${1:-}"
+java -cp build/protocol-test BandwidthBenchmark
+
+java -cp build/protocol-test TransferBenchmark
+
+java -cp build/protocol-test CompactBenchmark
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test:libs/zxing-core-3.5.3.jar -d build/protocol-test "$SRC/PairingQr.java" tests/PairingQrTest.java
+java -cp build/protocol-test:libs/zxing-core-3.5.3.jar PairingQrTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/PairingInput.java" tests/PairingInputTest.java
+java -cp build/protocol-test PairingInputTest

@@ -1,0 +1,35 @@
+package uk.co.refereesync;
+
+import com.google.zxing.*;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.common.HybridBinarizer;
+import com.google.zxing.qrcode.QRCodeWriter;
+import java.io.IOException;
+
+/** Versioned, strictly validated QR payload. Never log the pairing secret. */
+public final class PairingQr {
+    private PairingQr(){}
+    private static final String PREFIX="refereesync:1:";
+    public static String encode(String ip,String code)throws IOException{
+        LanAuth.parseIPv4(ip);
+        if(!code.matches("[0-9a-fA-F]{64}"))throw new IOException("Invalid pairing code");
+        return PREFIX+ip+":"+code;
+    }
+    public static String[] parse(String payload)throws IOException{
+        if(payload==null||!payload.startsWith(PREFIX)||payload.length()>110)throw new IOException("Not a RefereeSync QR code");
+        String[] parts=payload.substring(PREFIX.length()).split(":",-1);
+        if(parts.length!=2)throw new IOException("Invalid pairing code");
+        encode(parts[0],parts[1]);return parts;
+    }
+    public static BitMatrix matrix(String payload)throws WriterException{
+        java.util.Map<EncodeHintType,Object> hints=new java.util.EnumMap<>(EncodeHintType.class);
+        hints.put(EncodeHintType.MARGIN,4);
+        hints.put(EncodeHintType.ERROR_CORRECTION,com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M);
+        return new QRCodeWriter().encode(payload,BarcodeFormat.QR_CODE,512,512,hints);
+    }
+    public static String decode(int[] pixels,int width,int height)throws NotFoundException{
+        BinaryBitmap b=new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(width,height,pixels)));
+        return new MultiFormatReader().decode(b,java.util.Collections.singletonMap(DecodeHintType.POSSIBLE_FORMATS,
+            java.util.Collections.singletonList(BarcodeFormat.QR_CODE))).getText();
+    }
+}

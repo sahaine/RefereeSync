@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="uk.co.refereesync.test">
+ <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+ <application android:label="RefereeSync emulator test" android:debuggable="true"/>
+ <instrumentation android:name=".PairTest" android:targetPackage="uk.co.refereesync.prototype" android:label="Pair test"/>
+</manifest>

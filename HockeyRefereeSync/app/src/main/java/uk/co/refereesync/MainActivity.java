@@ -1,0 +1,292 @@
+package uk.co.refereesync;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.*;
+import android.bluetooth.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.*;
+import android.provider.Settings;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import java.util.function.Consumer;
+import uk.co.refereesync.MatchState.Edit;
+
+@SuppressLint("MissingPermission")
+public final class MainActivity extends Activity {
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private MatchService service;
+    private MatchService.ViewState view;
+    private LinearLayout body;
+    private TextView clock;
+    private ScrollView scroll;
+    private boolean wantWifiDetails=false,testsRunning=false;
+    private Runnable afterPermission;
+    private String shownCode="";
+    private String[] pendingQr;
+    private static final int PERMISSION=10,ENABLE=11,NOTIFICATIONS=12;
+    private final int navy=0xff14232f,orange=0xfff47a20,muted=0xff506474;
+    private final Consumer<MatchService.ViewState> observer=v->{
+        view=v;render();
+        if(wantWifiDetails&&!v.code.isEmpty()&&!v.code.equals(shownCode)){
+            wantWifiDetails=false;shownCode=v.code;showWifi(v);
+        }
+    };
+    private final ServiceConnection binding=new ServiceConnection(){
+        public void onServiceConnected(ComponentName n,IBinder b){
+            service=((MatchService.LocalBinder)b).service();service.observe(observer);
+            if(pendingQr!=null){String[] p=pendingQr;pendingQr=null;run(s->s.joinWifi(p[0],p[1]),true);}
+        }
+        public void onServiceDisconnected(ComponentName n){service=null;view=null;render();}
+    };
+    private final Runnable tick=new Runnable(){public void run(){
+        if(clock!=null&&view!=null&&view.state!=null)clock.setText(format(view.state.elapsed()));
+        ui.postDelayed(this,250);
+    }};
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        render();
+    }
+    @Override protected void onStart(){
+        super.onStart();bindService(new Intent(this,MatchService.class),binding,BIND_AUTO_CREATE);ui.post(tick);
+    }
+    @Override protected void onStop(){
+        if(service!=null)service.observe(null);
+        unbindService(binding);service=null;ui.removeCallbacks(tick);super.onStop();
+    }
+    private void run(Consumer<MatchService> action,boolean start){
+        if(service==null){alert("Match service is not ready.");return;}
+        if(start){
+            try{startForegroundService(new Intent(this,MatchService.class).setAction(MatchService.START));}
+            catch(RuntimeException e){alert("Android could not start the match service: "+e.getMessage());return;}
+        }
+        service.perform(action);
+        if(start&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&
+           !getSharedPreferences("ui",MODE_PRIVATE).getBoolean("askedNotifications",false)){
+            getSharedPreferences("ui",MODE_PRIVATE).edit().putBoolean("askedNotifications",true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFICATIONS);
+        }
+    }
+    private void bluetooth(Runnable r){
+        BluetoothAdapter a=BluetoothAdapter.getDefaultAdapter();
+        if(a==null){alert("Bluetooth unavailable.");return;}
+        if(Build.VERSION.SDK_INT>=31&&checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED){
+            afterPermission=r;requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},PERMISSION);return;
+        }
+        if(!a.isEnabled()){
+            afterPermission=r;startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE),ENABLE);return;
+        }
+        r.run();
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] p,int[] g){
+        super.onRequestPermissionsResult(code,p,g);
+        if(code==PERMISSION){Runnable r=afterPermission;afterPermission=null;
+            if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED&&r!=null)bluetooth(r);else alert("Nearby devices permission is required.");}
+    }
+    @Override protected void onActivityResult(int code,int result,Intent data){
+        super.onActivityResult(code,result,data);
+        if(code==LogViewer.SAVE_REQUEST){LogViewer.saveResult(this,result,data);return;}
+        if(code==QR_SCAN){finishQrScan(result);return;}
+        if(code==ENABLE){Runnable r=afterPermission;afterPermission=null;if(result==RESULT_OK&&r!=null)bluetooth(r);}
+    }
+    private void joinBluetooth(){
+        bluetooth(()->{
+            ArrayList<BluetoothDevice> ds=new ArrayList<>(BluetoothAdapter.getDefaultAdapter().getBondedDevices());
+            ds.sort(Comparator.comparing(d->d.getName()==null?d.getAddress():d.getName()));
+            if(ds.isEmpty()){alert("Pair the phones in Android Bluetooth settings first.");return;}
+            String[] names=new String[ds.size()];
+            for(int i=0;i<ds.size();i++)names[i]=(ds.get(i).getName()==null?"Unknown":ds.get(i).getName())+"\n"+ds.get(i).getAddress();
+            new AlertDialog.Builder(this).setTitle("Choose host").setItems(names,(d,i)->run(s->s.joinBluetooth(ds.get(i)),true)).setNegativeButton("Cancel",null).show();
+        });
+    }
+    private void joinWifi(){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+        EditText ip=new EditText(this);ip.setHint("Host IPv4");
+        ip.setSingleLine(true);ip.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        box.addView(ip);
+        EditText code=new EditText(this);code.setHint("64-character pairing code");
+        code.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD|
+            android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);box.addView(code);
+        TextView status=new TextView(this);status.setText("Spaces and line breaks in the code are accepted.");box.addView(status);
+        Button paste=new Button(this);paste.setText("Paste pairing details");box.addView(paste);
+        paste.setOnClickListener(v->{
+            android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            try{
+                if(cm==null||!cm.hasPrimaryClip())throw new IllegalArgumentException();
+                String raw=cm.getPrimaryClip().getItemAt(0).coerceToText(this).toString().trim();
+                String[] pair=PairingQr.parse(raw);ip.setText(pair[0]);code.setText(pair[1]);status.setText("Details pasted.");
+            }catch(Exception e){status.setText("Clipboard does not contain copied RefereeSync pairing details.");}
+        });
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Connect over Wi-Fi").setView(box)
+            .setPositiveButton("Connect",null).setNegativeButton("Cancel",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{
+                String[] pair=PairingInput.validate(ip.getText().toString(),code.getText().toString());
+                dialog.dismiss();run(s->s.joinWifi(pair[0],pair[1]),true);
+            }catch(java.io.IOException e){status.setText(e.getMessage());}
+        }));
+        dialog.show();
+    }
+    private static final int QR_SCAN=72;
+    private void scanQr(){
+        java.io.File f=PairingPhotoProvider.file(this);
+        if(f.exists()&&!f.delete()){alert("Cannot prepare camera.");return;}
+        Intent camera=new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+        camera.putExtra(android.provider.MediaStore.EXTRA_OUTPUT,PairingPhotoProvider.URI);
+        camera.setClipData(ClipData.newRawUri("Pairing QR",PairingPhotoProvider.URI));
+        camera.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        try{startActivityForResult(camera,QR_SCAN);}catch(ActivityNotFoundException e){alert("No camera app is available.");}
+    }
+    private void finishQrScan(int result){
+        revokeUriPermission(PairingPhotoProvider.URI,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        java.io.File f=PairingPhotoProvider.file(this);
+        if(result!=RESULT_OK){f.delete();return;}
+        try{
+            android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();
+            opt.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(f.getPath(),opt);
+            if(opt.outWidth<=0||opt.outHeight<=0)throw new java.io.IOException();
+            opt.inSampleSize=1;while(Math.max(opt.outWidth,opt.outHeight)/opt.inSampleSize>2200)opt.inSampleSize*=2;
+            opt.inJustDecodeBounds=false;
+            android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(f.getPath(),opt);
+            if(b==null)throw new java.io.IOException();
+            int w=b.getWidth(),h=b.getHeight();int[] pixels=new int[w*h];b.getPixels(pixels,0,w,0,0,w,h);
+            String[] pair=PairingQr.parse(PairingQr.decode(pixels,w,h));
+            if(service==null)pendingQr=pair;
+            else run(s->s.joinWifi(pair[0],pair[1]),true);
+        }catch(Exception e){alert("QR code could not be read. Try again with the full code in focus.");}
+        finally{f.delete();}
+    }
+    private void showQr(String addresses,String code){
+        String ip=addresses.split(", ")[0];
+        try{
+            com.google.zxing.common.BitMatrix m=PairingQr.matrix(PairingQr.encode(ip,code));
+            int w=m.getWidth(),h=m.getHeight();int[] pixels=new int[w*h];
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++)pixels[y*w+x]=m.get(x,y)?0xff000000:0xffffffff;
+            android.graphics.Bitmap b=android.graphics.Bitmap.createBitmap(pixels,w,h,android.graphics.Bitmap.Config.ARGB_8888);
+            ImageView image=new ImageView(this);image.setImageBitmap(b);image.setAdjustViewBounds(true);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            new AlertDialog.Builder(this).setTitle("Scan on the other phone").setView(image)
+              .setMessage("On the other phone, choose Scan Wi-Fi QR. Keep this code private.")
+              .setPositiveButton("Close",null).show();
+        }catch(Exception e){alert("No usable Wi-Fi address yet. Check the network and try again.");}
+    }
+    private void switchToJoin(){
+        confirm("Switch to join mode?","This clears the local match on this phone.",()->run(MatchService::newJoin,false));
+    }
+    private void showWifi(MatchService.ViewState v){
+        new AlertDialog.Builder(this).setTitle("Wi-Fi pairing details")
+          .setMessage("Host IPv4: "+v.addresses+"\nPairing code: "+v.code+"\n\nKeep the code private.")
+          .setPositiveButton("Show QR",(d,w)->showQr(v.addresses,v.code)).setNegativeButton("Close",null).setNeutralButton("Copy details",(d,w)->{
+              android.content.ClipboardManager c=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+              try{
+                  String payload=PairingQr.encode(v.addresses.split(", ")[0],v.code);
+                  if(c!=null)c.setPrimaryClip(ClipData.newPlainText("RefereeSync pairing",payload));
+              }catch(Exception e){alert("No usable Wi-Fi address yet.");}
+          }).show();
+    }
+    private void host(boolean wifi,boolean fresh){
+        Runnable r=()->{
+            if(wifi){wantWifiDetails=true;shownCode="";}
+            run(s->{if(fresh)s.newHost(wifi);else s.listen(wifi);},true);
+        };
+        if(wifi) {if(fresh&&view!=null&&view.state!=null)confirm("Start a new match?","This replaces the local match.",r);else r.run();}
+        else bluetooth(()->{if(fresh&&view!=null&&view.state!=null)confirm("Start a new match?","This replaces the local match.",r);else r.run();});
+    }
+    private void scenarios(){
+        if(testsRunning)return;testsRunning=true;render();
+        new Thread(()->{
+            ScenarioSuite.Report report=ScenarioSuite.runAll();String result=report.text();
+            ui.post(()->{
+                testsRunning=false;if(isFinishing()||isDestroyed())return;render();
+                ScrollView sc=new ScrollView(this);TextView t=label(result,12,navy,false);t.setTypeface(Typeface.MONOSPACE);t.setTextIsSelectable(true);sc.addView(t);
+                new AlertDialog.Builder(this).setTitle("Scenario results").setView(sc).setPositiveButton("Close",null)
+                 .setNeutralButton("Copy",(d,w)->{android.content.ClipboardManager c=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                     if(c!=null)c.setPrimaryClip(ClipData.newPlainText("Scenario report",result));}).show();
+            });
+        },"scenario-suite").start();
+    }
+    private void confirm(String title,String msg,Runnable yes){
+        new AlertDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton("Confirm",(d,w)->yes.run()).setNegativeButton("Cancel",null).show();
+    }
+    private void alert(String msg){new AlertDialog.Builder(this).setMessage(msg).setPositiveButton("OK",null).show();}
+    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private GradientDrawable bg(int color,int rad){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(rad));return d;}
+    private TextView label(String s,int size,int color,boolean bold){
+        TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);
+        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;
+    }
+    private void gap(int h){body.addView(new View(this),-1,dp(h));}
+    private void button(String title,Runnable action,boolean enabled){
+        Button b=new Button(this);b.setAllCaps(false);b.setText(title);b.setTextSize(15);
+        b.setTextColor(enabled?Color.WHITE:muted);b.setBackground(bg(enabled?navy:0xffdce3e7,10));b.setEnabled(enabled);
+        b.setOnClickListener(v->action.run());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(5);body.addView(b,p);
+    }
+    private String format(long ms){long sec=ms/1000;return String.format(Locale.UK,"%02d:%02d",sec/60,sec%60);}
+    private void render(){
+        if(isFinishing())return;
+        int old=scroll==null?0:scroll.getScrollY();scroll=new ScrollView(this);scroll.setBackgroundColor(0xfff1f4f6);
+        body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(18),dp(16),dp(28));
+        scroll.addView(body);setContentView(scroll);
+        body.addView(label("REFEREE SYNC LAB · 1.2 diagnostics",13,orange,true));body.addView(label("Hockey match",28,navy,true));
+        if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
+        body.addView(label((view.connected?"● "+view.transport:"○ Offline")+" · "+view.notice,14,muted,false));
+        MatchState m=view.state;
+        if(m!=null){
+            gap(10);body.addView(label("HOME                      AWAY",12,muted,true));
+            body.addView(label(m.score("A")+"       :       "+m.score("B"),38,navy,true));
+            clock=label(format(m.elapsed()),28,navy,true);body.addView(clock);
+            body.addView(label("Sync: "+view.health+" · Revision "+m.revision+" · "+(view.editable?"Editable":"Read only"),15,muted,true));
+            if(view.host)body.addView(label(view.peerConfirmedRevision<0?"Other phone: awaiting confirmation":
+                "Other phone confirmed revision "+view.peerConfirmedRevision,14,muted,false));
+            if(!view.review.isEmpty()){
+                body.addView(label("Not recorded: "+view.review,16,orange,true));
+                button("Retry reviewed tap",()->confirm("Retry this tap?","Confirm it was not already recorded on the other phone.",()->run(s->s.session.retryReview(),false)),!view.frozen);
+                button("Dismiss unrecorded tap",()->confirm("Dismiss tap?","This removes the saved unrecorded intent.",()->run(s->s.session.discardReview(),false)),true);
+            }
+            if(view.pending>0)body.addView(label(view.pending+" pending edit(s)",14,orange,true));
+            if(view.host)button("Start / pause clock",()->run(s->s.session.toggleClock(),false),!view.frozen);
+            gap(8);body.addView(label("Record incident",19,navy,true));
+            boolean enabled=view.review.isEmpty()&&(view.editable||(view.connected&&view.ready&&!view.frozen));
+            for(String kind:new String[]{"GOAL","GREEN","YELLOW","RED"}){
+                for(String team:new String[]{"A","B"})
+                    button(kind+" · "+(team.equals("A")?"Home":"Away"),()->run(s->s.session.edit(kind,team,""),false),enabled);
+            }
+            Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
+            button("Undo last incident",()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null);
+            gap(8);body.addView(label("Match log",18,navy,true));
+            ArrayList<Edit> list=new ArrayList<>(m.incidents().values());Collections.reverse(list);
+            for(Edit e:list)body.addView(label(format(e.at)+" · "+e.team+" · "+e.kind,14,navy,false));
+        }
+        gap(12);body.addView(label("Connection",19,navy,true));
+        button("Start new host match (Bluetooth)",()->host(false,true),true);
+        button("Start new host match (Wi-Fi)",()->host(true,true),true);
+        if(view.host){
+            button("Listen / reconnect (Bluetooth)",()->host(false,false),true);
+            button("Listen / reconnect (Wi-Fi)",()->host(true,false),true);
+            if(!view.code.isEmpty())button("Show Wi-Fi QR",()->showQr(view.addresses,view.code),true);
+            button("Switch to join another host",this::switchToJoin,true);
+        }else{
+            button("Connect to paired host (Bluetooth)",this::joinBluetooth,true);
+            button("Scan Wi-Fi QR",this::scanQr,true);
+            button("Connect to host (Wi-Fi)",this::joinWifi,true);
+            if(m!=null)button("Join a different match",()->confirm("Clear local match?","Pending edits will be removed.",()->run(MatchService::newJoin,false)),true);
+        }
+        button("Android Bluetooth settings",()->startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)),true);
+        button("Disconnect transport",()->run(MatchService::end,false),view.connected||view.reconnecting);
+        button("Simulate connection drop",()->new AlertDialog.Builder(this).setTitle("Drop duration")
+          .setItems(new String[]{"5 seconds","15 seconds","30 seconds"},(d,i)->run(s->s.simulate(new int[]{5,15,30}[i]),false)).show(),view.connected&&view.ready);
+        button("Work independently (new local copy)",()->confirm("Work independently?","This creates a separate match; changes will not merge automatically.",()->run(MatchService::independent,false)),m!=null);
+        gap(10);body.addView(label("Diagnostics",19,navy,true));
+        button("Transfer metrics",()->{if(service!=null)service.metrics(this::alert);},true);
+        button("Run automated scenarios",this::scenarios,!testsRunning);
+        button("Open live diagnostics",()->LogViewer.show(this),true);
+        button("Clear diagnostic history",()->LogViewer.clear(this),true);
+        gap(10);body.addView(label("Active matches run in a foreground service. Stop the connection from the notification when finished.",12,muted,false));
+        if(old>0)scroll.post(()->scroll.scrollTo(0,old));
+    }
+}

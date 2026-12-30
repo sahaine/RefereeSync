@@ -1,0 +1,8 @@
+**/build/
+**/*.keystore
+**/*.jks
+**/*.p12
+**/*.apk
+**/.gradle/
+**/local.properties
+ci/android-test/out/

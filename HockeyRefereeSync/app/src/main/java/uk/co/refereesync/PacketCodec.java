@@ -1,0 +1,214 @@
+package uk.co.refereesync;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import uk.co.refereesync.MatchState.Edit;
+
+/**
+ * Compact v5 transport packets. The internal Wire format remains useful for
+ * storage and tests; it is never sent as base64 over the radio. Integers use
+ * unsigned LEB128, UUIDs use 16 bytes, and snapshots use typed fields.
+ */
+public final class PacketCodec {
+    private PacketCodec(){}
+    private static final int MAGIC=0xd5, MAX=65535;
+    private static final String[] TYPES={"","HELLO","STATE","WANT","OFFER","READY","REVOKE",
+        "RELEASED","EDIT","CANCEL","ERROR","PING","PONG","SIM_BEGIN","SIM_RESUME","SIM_ACK","DELTA","RESYNC","GRANT","PATCH","TIME","ACK"};
+    private static final String[] KINDS={"GOAL","GREEN","YELLOW","RED","REMOVE"};
+    private static final java.util.function.LongSupplier ZERO=()->0L;
+    private static int index(String[] a,String s)throws IOException{
+        for(int i=0;i<a.length;i++)if(a[i].equals(s))return i;
+        throw new IOException("Unknown value");
+    }
+    private static void num(DataOutputStream o,long n)throws IOException{
+        if(n<0)throw new IOException("Negative integer");
+        while((n&~0x7fL)!=0){o.writeByte((int)(n&127)|128);n>>>=7;}o.writeByte((int)n);
+    }
+    private static long num(DataInputStream i)throws IOException{
+        long n=0;
+        for(int shift=0;shift<63;shift+=7){
+            int b=i.readUnsignedByte();n|=(long)(b&127)<<shift;
+            if((b&128)==0)return n;
+        }
+        throw new IOException("Integer overflow");
+    }
+    private static void str(DataOutputStream o,String s,int max)throws IOException{
+        byte[] b=s.getBytes(StandardCharsets.UTF_8);
+        if(b.length>max)throw new IOException("String too long");num(o,b.length);o.write(b);
+    }
+    private static String str(DataInputStream i,int max)throws IOException{
+        long n=num(i);if(n>max)throw new IOException("String too long");
+        byte[] b=new byte[(int)n];i.readFully(b);return new String(b,StandardCharsets.UTF_8);
+    }
+    private static void proof(DataOutputStream out,String s)throws IOException{
+        if(s.isEmpty()){out.writeByte(0);return;}
+        byte[] b;
+        try{b=Base64.getUrlDecoder().decode(s);}catch(IllegalArgumentException e){throw new IOException("Invalid proof",e);}
+        if(b.length!=32||!Base64.getUrlEncoder().withoutPadding().encodeToString(b).equals(s))throw new IOException("Invalid proof");
+        out.writeByte(1);out.write(b);
+    }
+    private static String proof(DataInputStream in)throws IOException{
+        int tag=in.readUnsignedByte();if(tag==0)return "";if(tag!=1)throw new IOException("Invalid proof tag");
+        byte[] b=new byte[32];in.readFully(b);return Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+    }
+    private static void id(DataOutputStream o,String s)throws IOException{
+        if(s.isEmpty()){o.writeByte(0);return;}
+        try{
+            UUID u=UUID.fromString(s);
+            if(u.toString().equalsIgnoreCase(s)){
+                o.writeByte(1);o.writeLong(u.getMostSignificantBits());o.writeLong(u.getLeastSignificantBits());return;
+            }
+        }catch(IllegalArgumentException ignored){}
+        o.writeByte(2);str(o,s,80); // non-UUID IDs supported for imported/test records
+    }
+    private static String id(DataInputStream i)throws IOException{
+        switch(i.readUnsignedByte()){
+            case 0:return "";
+            case 1:return new UUID(i.readLong(),i.readLong()).toString();
+            case 2:return str(i,80);
+            default:throw new IOException("Invalid ID");
+        }
+    }
+    private static void edit(DataOutputStream o,Edit e)throws IOException{
+        id(o,e.id);o.writeByte(index(KINDS,e.kind)*2+(e.team.equals("B")?1:0));
+        num(o,e.at);id(o,e.target);
+    }
+    private static Edit edit(DataInputStream i)throws IOException{
+        String id=id(i);int k=i.readUnsignedByte();
+        if(k>=KINDS.length*2)throw new IOException("Invalid incident");
+        long at=num(i);String target=id(i);
+        try{return new Edit(id,KINDS[k/2],(k%2==0?"A":"B"),target,at);}
+        catch(RuntimeException ex){throw new IOException("Invalid incident",ex);}
+    }
+    private static void journal(DataOutputStream o,String s)throws IOException{
+        String[] a=s.isEmpty()?new String[0]:Wire.unpack(s);
+        if(a.length>MatchState.MAX_EDITS)throw new IOException("Journal too large");
+        num(o,a.length);for(String e:a)edit(o,Edit.decode(e));
+    }
+    private static String journal(DataInputStream i)throws IOException{
+        long n=num(i);if(n>MatchState.MAX_EDITS)throw new IOException("Journal too large");
+        String[] a=new String[(int)n];for(int k=0;k<n;k++)a[k]=edit(i).encode();return Wire.pack(a);
+    }
+    private static void state(DataOutputStream o,String s)throws IOException{
+        MatchState m=MatchState.decode(s,ZERO);
+        id(o,m.session);o.writeByte(m.owner.equals("H")?0:1);num(o,m.epoch);num(o,m.revision);
+        num(o,m.elapsed());o.writeBoolean(m.running);num(o,m.log.size());
+        for(Edit e:m.log)edit(o,e);
+    }
+    private static String state(DataInputStream i)throws IOException{
+        MatchState m=new MatchState(ZERO);m.session=id(i);
+        int owner=i.readUnsignedByte();if(owner>1)throw new IOException("Owner");
+        m.owner=owner==0?"H":"C";m.epoch=num(i);m.revision=num(i);m.baseMs=num(i);
+        if(m.session.isEmpty()||m.epoch<1||m.baseMs>86400000L)throw new IOException("State");
+        m.running=i.readBoolean();long n=num(i);if(n>MatchState.MAX_EDITS)throw new IOException("State size");
+        try{for(int k=0;k<n;k++)m.apply(edit(i));}catch(RuntimeException ex){throw new IOException("State edits",ex);}
+        return m.encode();
+    }
+    private static long positive(String s)throws IOException{
+        try{long n=Long.parseLong(s);if(n<0)throw new NumberFormatException();return n;}
+        catch(NumberFormatException ex){throw new IOException("Invalid integer",ex);}
+    }
+    public static byte[] encode(String frame)throws IOException{
+        try{
+            String[] f=Wire.unpack(frame);int t=index(TYPES,f[0]);if(t==0)throw new IOException("Empty type");
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();DataOutputStream o=new DataOutputStream(bytes);
+            o.writeByte(MAGIC);o.writeByte(t);
+            switch(f[0]){
+                case "HELLO":
+                    if(f.length!=6&&f.length!=9)throw new IOException("HELLO");
+                    id(o,f[1]);num(o,positive(f[2]));journal(o,f[3]);o.writeBoolean(Boolean.parseBoolean(f[4]));num(o,positive(f[5]));
+                    if("6".equals(f[5])||"7".equals(f[5])||"8".equals(f[5])){
+                        if(f.length!=9)throw new IOException("HELLO proof");
+                        num(o,positive(f[6]));num(o,positive(f[7]));if(f[5].equals("7")||f[5].equals("8"))proof(o,f[8]);else str(o,f[8],64);
+                    }else if(f.length!=6)throw new IOException("HELLO version");break;
+                case "TIME":
+                    if(f.length!=5)throw new IOException("Time");
+                    id(o,f[1]);num(o,positive(f[2]));num(o,positive(f[3]));num(o,positive(f[4]));break;
+                case "PATCH":
+                    if(f.length!=10)throw new IOException("Patch");
+                    id(o,f[1]);num(o,positive(f[2]));num(o,positive(f[3]));num(o,positive(f[4]));
+                    num(o,positive(f[5]));proof(o,f[6]);num(o,positive(f[7]));
+                    o.writeBoolean(Boolean.parseBoolean(f[8]));journal(o,f[9]);break;
+                case "STATE": if(f.length!=2)throw new IOException("STATE");state(o,f[1]);break;
+                case "OFFER":case "WANT":case "ACK":
+                    if(f.length!=4)throw new IOException("Handover");id(o,f[1]);num(o,positive(f[2]));num(o,positive(f[3]));break;
+                case "GRANT":
+                    if(f.length!=5||!(f[2].equals("H")||f[2].equals("C")))throw new IOException("Grant");
+                    id(o,f[1]);o.writeByte(f[2].equals("H")?0:1);num(o,positive(f[3]));num(o,positive(f[4]));break;
+                case "EDIT": if(f.length!=4)throw new IOException("EDIT");id(o,f[1]);num(o,positive(f[2]));edit(o,Edit.decode(f[3]));break;
+                case "RELEASED": if(f.length!=5)throw new IOException("RELEASED");id(o,f[1]);num(o,positive(f[2]));journal(o,f[3]);num(o,positive(f[4]));break;
+                case "READY":case "REVOKE":case "CANCEL":case "RESYNC":
+                    if(f.length!=3)throw new IOException("Control");id(o,f[1]);num(o,positive(f[2]));break;
+                case "DELTA":
+                    if(f.length!=6)throw new IOException("DELTA");
+                    id(o,f[1]);num(o,positive(f[2]));num(o,positive(f[3]));
+                    if(f[4].equals("E")){o.writeByte(0);edit(o,Edit.decode(f[5]));}
+                    else if(f[4].equals("C")){
+                        String[] c=Wire.unpack(f[5]);if(c.length!=2)throw new IOException("Clock");
+                        o.writeByte(1);num(o,positive(c[0]));o.writeBoolean(Boolean.parseBoolean(c[1]));
+                    }else throw new IOException("Delta kind");break;
+                case "PING":case "PONG": if(f.length!=3)throw new IOException("Ping");num(o,positive(f[1]));num(o,positive(f[2]));break;
+                case "SIM_BEGIN": if(f.length!=3)throw new IOException("Simulation");id(o,f[1]);num(o,positive(f[2]));break;
+                case "SIM_RESUME":case "SIM_ACK": if(f.length!=2)throw new IOException("Simulation");id(o,f[1]);break;
+                case "ERROR": if(f.length!=2)throw new IOException("Error");str(o,f[1],256);break;
+                default:throw new IOException("Unsupported packet");
+            }
+            o.flush();byte[] b=bytes.toByteArray();if(b.length>MAX)throw new IOException("Packet too large");return b;
+        }catch(IllegalArgumentException ex){throw new IOException("Invalid frame",ex);}
+    }
+    public static String decode(byte[] b)throws IOException{
+        if(b.length<2||b.length>MAX)throw new IOException("Packet size");
+        try{
+            DataInputStream i=new DataInputStream(new ByteArrayInputStream(b));
+            if(i.readUnsignedByte()!=MAGIC)throw new IOException("Protocol version mismatch");
+            int type=i.readUnsignedByte();if(type==0||type>=TYPES.length)throw new IOException("Packet type");
+            String t=TYPES[type],f;
+            switch(t){
+                case "HELLO":{
+                    String sid=id(i),ep=Long.toString(num(i)),j=journal(i),rel=Boolean.toString(i.readBoolean()),v=Long.toString(num(i));
+                    if(v.equals("6")||v.equals("7")||v.equals("8")){
+                        String rev=Long.toString(num(i)),count=Long.toString(num(i));
+                        f=Wire.pack(t,sid,ep,j,rel,v,rev,count,(v.equals("7")||v.equals("8"))?proof(i):str(i,64));
+                    }else f=Wire.pack(t,sid,ep,j,rel,v);break;
+                }
+                case "TIME":f=Wire.pack(t,id(i),Long.toString(num(i)),Long.toString(num(i)),Long.toString(num(i)));break;
+                case "PATCH":f=Wire.pack(t,id(i),Long.toString(num(i)),Long.toString(num(i)),Long.toString(num(i)),
+                    Long.toString(num(i)),proof(i),Long.toString(num(i)),Boolean.toString(i.readBoolean()),journal(i));break;
+                case "STATE":f=Wire.pack(t,state(i));break;
+                case "OFFER":case "WANT":case "ACK":
+                    f=Wire.pack(t,id(i),Long.toString(num(i)),Long.toString(num(i)));break;
+                case "GRANT":{
+                    String session=id(i);int owner=i.readUnsignedByte();if(owner>1)throw new IOException("Owner");
+                    f=Wire.pack(t,session,owner==0?"H":"C",Long.toString(num(i)),Long.toString(num(i)));break;
+                }
+                case "EDIT":f=Wire.pack(t,id(i),Long.toString(num(i)),edit(i).encode());break;
+                case "RELEASED":f=Wire.pack(t,id(i),Long.toString(num(i)),journal(i),Long.toString(num(i)));break;
+                case "READY":case "REVOKE":case "CANCEL":case "RESYNC":
+                    f=Wire.pack(t,id(i),Long.toString(num(i)));break;
+                case "DELTA":{
+                    String session=id(i),epoch=Long.toString(num(i)),revision=Long.toString(num(i));
+                    int kind=i.readUnsignedByte();
+                    if(kind==0)f=Wire.pack(t,session,epoch,revision,"E",edit(i).encode());
+                    else if(kind==1)f=Wire.pack(t,session,epoch,revision,"C",Wire.pack(Long.toString(num(i)),Boolean.toString(i.readBoolean())));
+                    else throw new IOException("Delta kind");break;
+                }
+                case "PING":case "PONG":f=Wire.pack(t,Long.toString(num(i)),Long.toString(num(i)));break;
+                case "SIM_BEGIN":f=Wire.pack(t,id(i),Long.toString(num(i)));break;
+                case "SIM_RESUME":case "SIM_ACK":f=Wire.pack(t,id(i));break;
+                case "ERROR":f=Wire.pack(t,str(i,256));break;
+                default:throw new IOException("Packet type");
+            }
+            if(i.available()!=0)throw new IOException("Trailing bytes");return f;
+        }catch(RuntimeException ex){throw new IOException("Invalid packet",ex);}
+    }
+    public static int write(DataOutputStream out,String frame)throws IOException{
+        byte[] b=encode(frame);
+        byte[] packet=new byte[b.length+2];packet[0]=(byte)(b.length>>>8);packet[1]=(byte)b.length;
+        System.arraycopy(b,0,packet,2,b.length);out.write(packet);out.flush();return packet.length;
+    }
+    public static String read(DataInputStream in)throws IOException{
+        int n=in.readUnsignedShort();if(n<2)throw new IOException("Packet size");
+        byte[] b=new byte[n];in.readFully(b);return decode(b);
+    }
+}

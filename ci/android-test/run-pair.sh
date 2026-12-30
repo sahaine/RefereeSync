@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${ANDROID_HOME:?Set ANDROID_HOME}"
+ADB="$ANDROID_HOME/platform-tools/adb"
+EMU="$ANDROID_HOME/emulator/emulator"
+AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+export ANDROID_AVD_HOME="${RUNNER_TEMP:-/tmp}/refereesync-avds"
+mkdir -p "$ANDROID_AVD_HOME"
+TMP=$(mktemp -d "${RUNNER_TEMP:-/tmp}/refereesync-test.XXXXXX")
+pa=""; pb=""; host=""
+cleanup() {
+  [[ -z "$host" ]] || kill "$host" 2>/dev/null || true
+  [[ -z "$pa" ]] || kill "$pa" 2>/dev/null || true
+  [[ -z "$pb" ]] || kill "$pb" 2>/dev/null || true
+  rm -rf -- "$TMP"
+}
+trap cleanup EXIT
+for name in RefA RefB; do
+  echo no | "$AVDMANAGER" create avd --force --name "$name" --package "system-images;android-35;default;x86_64"
+done
+"$ADB" start-server
+"$EMU" -avd RefA -port 5554 -accel on -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader -memory 2048 > "$TMP/a.log" 2>&1 & pa=$!
+"$EMU" -avd RefB -port 5556 -accel on -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader -memory 2048 > "$TMP/b.log" 2>&1 & pb=$!
+boot() {
+ local dev=$1
+ timeout 600 "$ADB" -s "$dev" wait-for-device
+ for i in $(seq 1 120); do
+  if [[ $("$ADB" -s "$dev" shell getprop sys.boot_completed | tr -d '\r') == 1 ]] &&
+     "$ADB" -s "$dev" shell pm path android 2>/dev/null | grep -q '^package:'; then
+   "$ADB" -s "$dev" shell input keyevent 82
+   return 0
+  fi
+  sleep 5
+ done
+ echo "Boot timeout: $dev" >&2; return 1
+}
+boot emulator-5554
+boot emulator-5556
+for dev in emulator-5554 emulator-5556; do
+ "$ADB" -s "$dev" install -r HockeyRefereeSync/build/RefereeSyncLab-debug.apk
+ "$ADB" -s "$dev" install -r ci/android-test/out/test.apk
+done
+ip=$("$ADB" -s emulator-5554 shell ip -4 addr show wlan0 | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | tr -d '\r' | head -1)
+[[ "$ip" =~ ^[0-9.]+$ ]] || { echo "Host Wi-Fi address unavailable"; exit 1; }
+"$ADB" -s emulator-5554 shell am instrument -w -r -e role host uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/host" 2>&1 & host=$!
+code=""
+for i in $(seq 1 120); do
+ code=$(sed -n 's/^INSTRUMENTATION_STATUS: pairCode=\([0-9A-F]*\).*/\1/p' "$TMP/host" | tr -d '\r' | head -1)
+ [[ ${#code} == 64 ]] && break
+ if ! kill -0 "$host" 2>/dev/null; then echo "Host instrumentation ended before listening"; exit 1; fi
+ sleep 2
+done
+[[ ${#code} == 64 ]] || { echo "Host did not start listening"; exit 1; }
+# Never print or upload the ephemeral pairing secret.
+timeout 300 "$ADB" -s emulator-5556 shell am instrument -w -r -e role guest -e code "$code" -e ip "$ip" uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/guest" 2>&1
+unset code
+wait "$host" || true
+grep -E 'INSTRUMENTATION_(RESULT|CODE):' "$TMP/host" "$TMP/guest" | tr -d '\r' || true
+grep -q 'result=PASS host' "$TMP/host" && grep -q 'result=PASS guest' "$TMP/guest" || { echo "Two-device test failed"; exit 1; }
+echo "PASS: installed Android services paired and exchanged goals in both directions"
