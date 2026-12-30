@@ -51,6 +51,19 @@ for i in $(seq 1 120); do
  sleep 2
 done
 [[ ${#code} == 64 ]] || { echo "Host did not start listening"; exit 1; }
+echo "Emulator Wi-Fi addresses and routes:"
+for dev in emulator-5554 emulator-5556; do
+ echo "$dev"
+ "$ADB" -s "$dev" shell ip -4 addr show wlan0 || true
+ "$ADB" -s "$dev" shell ip route get "$ip" || true
+done
+if timeout 8 "$ADB" -s emulator-5556 shell "echo | nc -w 3 $ip 38942" >/dev/null 2>&1; then
+ echo "Direct virtual Wi-Fi TCP probe succeeded"
+else
+ echo "Direct virtual Wi-Fi TCP probe failed; testing emulator port redirection"
+ "$ADB" -s emulator-5554 emu redir add tcp:38942:38942
+ ip=10.0.2.2
+fi
 # Never print or upload the ephemeral pairing secret.
 timeout 240 "$ADB" -s emulator-5556 shell am instrument -w -r -e role guest -e code "$code" -e ip "$ip" uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/guest" 2>&1
 unset code

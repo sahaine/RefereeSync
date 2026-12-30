@@ -55,6 +55,18 @@ public final class WifiLink implements MatchTransport {
             inbound.decrementAndGet();throw new IOException("Callback loop stopped");
         }
     }
+    // Diagnostic messages must never contain the pairing secret or certificate pin.
+    private static String failure(Throwable e){
+        StringBuilder b=new StringBuilder();
+        for(int n=0;e!=null&&n<5;n++,e=e.getCause()){
+            if(n>0)b.append(" <- ");
+            b.append(e.getClass().getSimpleName());
+            String msg=e.getMessage();
+            if(msg!=null){msg=msg.replaceAll("[A-Fa-f0-9]{32,}","[redacted]").replace('\n',' ').replace('\r',' ');
+                if(msg.length()>220)msg=msg.substring(0,220);b.append(": ").append(msg);}
+        }
+        return b.toString();
+    }
     public synchronized void listen(){
         stop();final String secret=TlsChannel.newCode(random);final int g=generation;
         DiagLog.i("WIFI","LAN listener requested");
@@ -78,7 +90,7 @@ public final class WifiLink implements MatchTransport {
                         DiagLog.i("WIFI","pairing authenticated");
                         runSocket(g,s,secure);
                     }catch(Exception e){
-                        DiagLog.w("WIFI","incoming handshake ended cause="+e.getClass().getSimpleName());
+                        DiagLog.w("WIFI","incoming handshake ended cause="+failure(e));
                         post(g,()->listener.status("Incoming TLS/pairing failed ("+e.getClass().getSimpleName()+") · listening"));
                         close(s);
                         synchronized(this){if(socket==s)socket=null;}
@@ -120,7 +132,7 @@ public final class WifiLink implements MatchTransport {
                 runSocket(g,s,secure);
             }catch(Exception e){
                 close(s);String failedStage=stage;
-                DiagLog.e("WIFI","connect failed stage="+failedStage+" cause="+e.getClass().getSimpleName()+" ms="+(SystemClock.elapsedRealtime()-start));
+                DiagLog.e("WIFI","connect failed stage="+failedStage+" cause="+failure(e)+" ms="+(SystemClock.elapsedRealtime()-start));
                 String detail="Wi-Fi "+failedStage+" failed ("+e.getClass().getSimpleName()+")";
                 post(g,()->listener.closed(detail));
             }
