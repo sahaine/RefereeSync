@@ -51,7 +51,10 @@ unset code
 "$EMU" -avd QrB -port 5560 -accel on -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader -memory 2048 -camera-back "imagefile:$TMP/pair.png" > "$TMP/b.log" 2>&1 & pb=$!
 boot emulator-5560
 # The guest opens the actual camera intent, captures and confirms the photo.
-timeout 360 "$ADB" -s emulator-5560 shell am instrument -w -r -e role qrguest uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/guest" 2>&1
+rc=0
+timeout 180 "$ADB" -s emulator-5560 shell am instrument -w -r -e role qrguest uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/guest" 2>&1 || rc=$?
+grep -E 'INSTRUMENTATION_(RESULT|CODE):|cameraStage=| QR ' "$TMP/guest" | tr -d '\r' || true
+if [[ "$rc" != 0 ]]; then echo "Camera instrumentation exited $rc"; exit 1; fi
 wait "$host" || true
 grep -E 'INSTRUMENTATION_(RESULT|CODE):|cameraStage=' "$TMP/host" "$TMP/guest" | tr -d '\r' || true
 grep -q 'result=PASS qrhost' "$TMP/host" && grep -q 'result=PASS qrguest' "$TMP/guest" || { echo "Camera QR pairing test failed"; exit 1; }

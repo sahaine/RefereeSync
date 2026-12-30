@@ -14,7 +14,7 @@ import java.util.function.Consumer;
 
 /** Test-only instrumentation of the installed production service on each emulator. */
 public class PairTest extends Instrumentation {
- Bundle args; Object service; Class<?> sc; Activity activity;
+ Bundle args; Object service; Class<?> sc; Activity activity; long waitMs=420000;
  public void onCreate(Bundle b){super.onCreate(b);args=b;start();}
  static Field field(Object o,String name)throws Exception{
   Field f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f;
@@ -130,7 +130,7 @@ public class PairTest extends Instrumentation {
  }
  interface Check {boolean ok()throws Exception;}
  void waitFor(String what,Check check)throws Exception{
-  long end=SystemClock.elapsedRealtime()+420000;
+  long end=SystemClock.elapsedRealtime()+waitMs;
   while(SystemClock.elapsedRealtime()<end){if(check.ok())return;Thread.sleep(1000);}
   String notice=(String)engine(s->get(get(s,"session"),"notice"));
   throw new Exception("timeout "+what+"; status="+notice);
@@ -171,7 +171,7 @@ public class PairTest extends Instrumentation {
     result.putString("result","PASS qrhost "+score("A")+":"+score("B"));finish(Activity.RESULT_OK,result);return;
    }
    if(qrGuest){
-    scanCamera();waitFor("QR scanned and paired",()->ready());
+    waitMs=90000;scanCamera();waitFor("QR scanned and paired",()->ready());
     waitFor("QR host goal",()->score("A")==1);
     click("GOAL · Away");waitFor("QR guest goal confirmed",()->score("B")==1&&pending()==0);
     Thread.sleep(6000);
@@ -223,7 +223,7 @@ public class PairTest extends Instrumentation {
     String[] lines=snapshot.split("\n");StringBuilder safe=new StringBuilder();
     int count=0;
     for(int i=lines.length-1;i>=0&&count<20;i--){
-     if(lines[i].contains(" WIFI ")){safe.insert(0,lines[i]+"\n");count++;}
+     if(lines[i].contains(" WIFI ")||lines[i].contains(" QR ")){safe.insert(0,lines[i]+"\n");count++;}
     }
     result.putString("wifiDiagnostics",safe.toString());
    }catch(Throwable ignored){}

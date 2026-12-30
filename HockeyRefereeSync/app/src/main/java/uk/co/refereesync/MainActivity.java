@@ -134,6 +134,7 @@ public final class MainActivity extends Activity {
     }
     private static final int QR_SCAN=72;
     private void scanQr(){
+        DiagLog.i("QR","camera launch requested");
         java.io.File f=PairingPhotoProvider.file(this);
         if(f.exists()&&!f.delete()){alert("Cannot prepare camera.");return;}
         Intent camera=new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
@@ -143,6 +144,7 @@ public final class MainActivity extends Activity {
         try{startActivityForResult(camera,QR_SCAN);}catch(ActivityNotFoundException e){alert("No camera app is available.");}
     }
     private void finishQrScan(int result){
+        DiagLog.i("QR","camera returned result="+result);
         revokeUriPermission(PairingPhotoProvider.URI,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         java.io.File f=PairingPhotoProvider.file(this);
         if(result!=RESULT_OK){f.delete();return;}
@@ -151,14 +153,17 @@ public final class MainActivity extends Activity {
             opt.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(f.getPath(),opt);
             if(opt.outWidth<=0||opt.outHeight<=0)throw new java.io.IOException();
             opt.inSampleSize=1;while(Math.max(opt.outWidth,opt.outHeight)/opt.inSampleSize>2200)opt.inSampleSize*=2;
+            DiagLog.i("QR","image bounds="+opt.outWidth+"x"+opt.outHeight);
             opt.inJustDecodeBounds=false;
             android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(f.getPath(),opt);
             if(b==null)throw new java.io.IOException();
             int w=b.getWidth(),h=b.getHeight();int[] pixels=new int[w*h];b.getPixels(pixels,0,w,0,0,w,h);
             String[] pair=PairingQr.parse(PairingQr.decode(pixels,w,h));
+            DiagLog.i("QR","decoded and validated");
             if(service==null)pendingQr=pair;
             else run(s->s.joinWifi(pair[0],pair[1]),true);
-        }catch(Exception e){alert("QR code could not be read. Try again with the full code in focus.");}
+        }catch(Exception e){DiagLog.w("QR","decode failed cause="+e.getClass().getSimpleName());
+            alert("QR code could not be read. Try again with the full code in focus.");}
         finally{f.delete();}
     }
     private void showQr(String addresses,String code){
