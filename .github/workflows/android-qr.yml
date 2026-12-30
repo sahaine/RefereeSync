@@ -1,0 +1,41 @@
+name: Android camera QR pairing
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  qr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check hardware acceleration
+        run: |
+          test -e /dev/kvm || { echo "KVM unavailable on this runner"; exit 1; }
+          sudo chmod a+rw /dev/kvm
+      - name: Install emulator system libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libpulse0
+      - name: Install Android SDK components
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-35;default;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -version
+      - name: Build and run JVM checks
+        run: |
+          cd HockeyRefereeSync
+          ./build-apk.sh
+          ./test-protocol.sh
+          ./test-wifi-transport.sh
+      - name: Build test instrumentation
+        run: ./ci/android-test/build.sh
+      - name: Test camera QR scan and pairing
+        run: ./ci/android-test/run-qr.sh
