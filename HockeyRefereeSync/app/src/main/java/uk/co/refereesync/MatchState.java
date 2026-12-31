@@ -68,6 +68,23 @@ public final class MatchState {
     }
     public String session, owner="H";
     public long epoch=1, revision=0, baseMs=0, anchorMs;
+    private long breakAnchor=-1,breakBase=0;
+    /** Lab defaults: two minutes between periods, ten at the halfway interval. */
+    public long breakDuration(){
+        if(period()>=format()[0])return 0;
+        return (format()[0]%2==0&&period()==format()[0]/2?10:2)*60000L;
+    }
+    public long breakElapsed(){
+        return breakAnchor<0?0:Math.min(breakDuration(),breakBase+Math.max(0,now.getAsLong()-breakAnchor));
+    }
+    public long breakRemaining(){return canAdvance()?Math.max(0,breakDuration()-breakElapsed()):0;}
+    public void restoreBreakElapsed(long ms){
+        if(ms<0||ms>600000)throw new IllegalArgumentException("Break duration");
+        if(canAdvance()){breakBase=Math.min(ms,breakDuration());breakAnchor=now.getAsLong();}
+    }
+    public void startBreakIfNeeded(){
+        if(canAdvance()&&breakAnchor<0){breakBase=0;breakAnchor=now.getAsLong();}
+    }
     public boolean running=false;
     public final ArrayList<Edit> log=new ArrayList<>();
     private final LongSupplier now;
@@ -111,7 +128,10 @@ public final class MatchState {
         if(e.kind.equals("PERIOD")&&(!canAdvance()||!e.target.equals(Integer.toString(period()+1))))
             throw new IllegalArgumentException("Finish the current period first");
     }
-    public void toggleClock(){baseMs=elapsed();anchorMs=now.getAsLong();running=!running;}
+    public void toggleClock(){
+        baseMs=elapsed();anchorMs=now.getAsLong();running=!running;
+        if(!running)startBreakIfNeeded();
+    }
     /** Stable proof of the immutable log prefix; excludes ticking clock time. */
     public String prefixProof(int count){
         if(count<0||count>log.size())throw new IllegalArgumentException("Prefix size");
@@ -151,29 +171,34 @@ public final class MatchState {
             throw new IllegalArgumentException("Invalid period");
         if(e.kind.equals("REMOVE") && !incidents().containsKey(e.target))
             throw new IllegalArgumentException("Incident no longer exists");
-        log.add(e);return true;
+        log.add(e);
+        if(e.kind.equals("PERIOD")){breakAnchor=-1;breakBase=0;}
+        return true;
     }
     public int score(String team){int n=0;for(Edit e:incidents().values())if(e.kind.equals("GOAL")&&e.team.equals(team))n++;return n;}
     public String encode(){
-        String[] f=new String[8+log.size()];
+        String[] f=new String[9+log.size()];
         f[0]=session;f[1]=owner;f[2]=Long.toString(epoch);f[3]=Long.toString(elapsed());
         f[4]=Boolean.toString(running);f[5]=Integer.toString(log.size());
         for(int i=0;i<log.size();i++)f[6+i]=log.get(i).encode();
         f[6+log.size()]=Long.toString(revision);
         f[7+log.size()]=clockHistory();
+        f[8+log.size()]=Long.toString(breakElapsed());
         return Wire.pack(f);
     }
     public static MatchState decode(String s,LongSupplier now){
         String[] f=Wire.unpack(s);
         if(f.length<6)throw new IllegalArgumentException("State");
-        int n=Integer.parseInt(f[5]);if(n<0||n>MAX_EDITS||(f.length!=6+n&&f.length!=7+n&&f.length!=8+n))throw new IllegalArgumentException("State size");
+        int n=Integer.parseInt(f[5]);if(n<0||n>MAX_EDITS||(f.length!=6+n&&f.length!=7+n&&f.length!=8+n&&f.length!=9+n))throw new IllegalArgumentException("State size");
         if(f[0].isEmpty()||f[0].length()>80||!("H".equals(f[1])||"C".equals(f[1])))throw new IllegalArgumentException("State identity");
         MatchState m=new MatchState(now,f[0]);m.owner=f[1];m.epoch=Long.parseLong(f[2]);m.baseMs=Long.parseLong(f[3]);
         if(m.epoch<1||m.baseMs<0||m.baseMs>86400000L)throw new IllegalArgumentException("State values");
         m.running=Boolean.parseBoolean(f[4]);m.anchorMs=now.getAsLong();
         for(int i=0;i<n;i++)m.apply(Edit.decode(f[6+i]));
         if(f.length>=7+n){m.revision=Long.parseLong(f[6+n]);if(m.revision<0)throw new IllegalArgumentException("Revision");}
-        if(f.length==8+n)m.restoreClockHistory(f[7+n]);
+        if(f.length>=8+n)m.restoreClockHistory(f[7+n]);
+        if(f.length==9+n)m.restoreBreakElapsed(Long.parseLong(f[8+n]));
+        else m.startBreakIfNeeded();
         return m;
     }
     public MatchState copy(LongSupplier clock){return decode(encode(),clock);}

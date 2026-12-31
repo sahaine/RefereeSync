@@ -6,8 +6,8 @@ android {
         applicationId 'uk.co.refereesync.prototype'
         minSdk 26
         targetSdk 35
-        versionCode 26
-        versionName '2.6-short-corners'
+        versionCode 27
+        versionName '2.7-period-display'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

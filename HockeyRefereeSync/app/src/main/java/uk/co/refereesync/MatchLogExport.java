@@ -24,6 +24,7 @@ public final class MatchLogExport {
         b.append("Score: Home ").append(m.score("A")).append(" : ").append(m.score("B")).append(" Away\n");
         b.append("Time: ").append(time(m.elapsed())).append(" · Period ").append(m.period())
             .append(" / ").append(m.format()[0]).append(" (").append(m.format()[1]).append(" min)\n");
+        b.append("Shared at (local): ").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss z",Locale.UK).format(new Date())).append("\n");
         b.append("Sync: ").append(sync).append("; pending changes: ").append(pending).append("\n");
         b.append("\nClock history\n");
         if(m.clockEventsDropped>0)b.append("Older clock entries omitted: ").append(m.clockEventsDropped).append("\n");

@@ -150,7 +150,7 @@ public final class Session {
         peerConfirmedRevision=peerConfirmedEpoch=-1;
         lastRx=lastPing=lastClockSync=now.getAsLong();rttMs=-1;log("LINK_OPEN");
         notice="Connecting match state";
-        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"16",
+        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"17",
             state==null?"0":Long.toString(state.revision),state==null?"0":Integer.toString(state.log.size()),
             state==null?"":state.prefixProof(state.log.size()));
         persist.run();
@@ -355,7 +355,7 @@ public final class Session {
         if(type.equals("HELLO")){
             ready=false;
             if(recoveryHold){emit("ERROR","Recovered snapshot requires manual review.");return;}
-            if(f.length!=9||!"16".equals(f[5])){
+            if(f.length!=9||!"17".equals(f[5])){
                 ready=false;notice="Protocol version mismatch; update both phones";
                 emit("ERROR",notice);log("VERSION_MISMATCH");return;
             }
@@ -521,6 +521,7 @@ public final class Session {
                 long ms=Long.parseLong(clock[0]),duration=Long.parseLong(clock[2])-1,pauseWall=Long.parseLong(clock[3]);
                 if(ms<0||ms>86400000L||duration < -1||duration>31536000000L||pauseWall<0||pauseWall>253402300799999L)throw new IllegalArgumentException("Clock");
                 state.baseMs=ms;state.anchorMs=now.getAsLong();state.running=Boolean.parseBoolean(clock[1]);state.pauseWallMs=pauseWall;
+                if(!state.running)state.startBreakIfNeeded();
                 state.recordClock(rev,ms,state.running,duration);
             }else throw new IllegalArgumentException("Delta kind");
             state.revision=rev;notice=journal.isEmpty()?"Synced":"Sync pending";reconcileReview();

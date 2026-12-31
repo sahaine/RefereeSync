@@ -64,6 +64,22 @@ public class PairTest extends Instrumentation {
    if(hasDescription(((ViewGroup)v).getChildAt(i),value))return true;
   return false;
  }
+ void pairedLayoutAndStableClock()throws Exception{
+  AtomicReference<Object> clockRef=new AtomicReference<>();
+  runOnMainSync(()->{try{
+   View root=activity.getWindow().getDecorView();
+   Button home=button(root,"GOAL · Home"),away=button(root,"GOAL · Away");
+   if(home==null||away==null||home.getWidth()==0||home.getWidth()!=away.getWidth()||
+      home.getParent()!=away.getParent()||home.getLeft()>=away.getLeft())
+     throw new Exception("Team buttons are not equal side-by-side");
+   clockRef.set(get(activity,"clock"));
+  }catch(Exception e){throw new RuntimeException(e);}});
+  if(clockRef.get()==null)throw new Exception("Clock missing");
+  Thread.sleep(2200);
+  AtomicBoolean same=new AtomicBoolean();
+  runOnMainSync(()->{try{same.set(clockRef.get()==get(activity,"clock"));}catch(Exception ignored){}});
+  if(!same.get())throw new Exception("Clock view recreated during ordinary ticking");
+ }
  void noStartControls()throws Exception{
   AtomicBoolean clear=new AtomicBoolean();
   runOnMainSync(()->{
@@ -398,6 +414,8 @@ public class PairTest extends Instrumentation {
     waitFor("host ready",()->ready());badge("Wi-Fi active match connection");
     badge("Master, holds incident edit control");noStartControls();status("stage","host ready");
     click("Start clock");waitFor("clock started",()->running());
+    waitFor("clock confirmed",()->confirmed());
+    pairedLayoutAndStableClock();
     click("GOAL · Home");waitFor("guest goal",()->score("B")==1);
     badge("Slave, does not hold incident edit control");
     waitFor("yellow card",()->cards("YELLOW","B")==1);

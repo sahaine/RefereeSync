@@ -84,3 +84,10 @@ Use Short corner · Home or Away to record a penalty corner award. It appears
 in the match log and shared report, syncs to the other referee and can be
 undone. It does not change the score or automatically stop the clock. Record
 a goal separately if scored. Both devices must run the same protocol version.
+
+### Period display (v2.7)
+The main clock shows time remaining in the current period; total match time
+is shown smaller below. Between periods the lab displays a two-minute interval,
+or ten minutes at halfway in an even-period format. Advance manually with Next
+period; the match clock does not start automatically. Team actions appear in
+paired Home (left) and Away (right) buttons. The match log displays local time.

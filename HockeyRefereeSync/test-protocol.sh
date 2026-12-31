@@ -60,3 +60,5 @@ java -cp build/protocol-test MatchLogExportTest
 
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/ShortCornerTest.java
 java -cp build/protocol-test ShortCornerTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/IntervalClockTest.java
+java -cp build/protocol-test IntervalClockTest

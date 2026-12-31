@@ -28,7 +28,7 @@ public class SafetyRegressionTest {
         Session c=guest(local,Wire.pack(card.encode()));c.connected();c.receive(Wire.pack("STATE",m.encode()));
         check(c.quarantined&&c.pendingCount()==1&&c.state.log.get(0).kind.equals("RED"),"guest collision lost");
         Session h=new Session(true,()->now,x->{},()->{});h.state=m;h.connected();
-        h.receive(Wire.pack("HELLO",m.session,"2","","false","16","2","1",m.prefixProof(1)));
+        h.receive(Wire.pack("HELLO",m.session,"2","","false","17","2","1",m.prefixProof(1)));
         h.receive(Wire.pack("EDIT",m.session,"2",card.encode()));
         check(h.quarantined&&h.state.log.get(0).kind.equals("GOAL"),"host collision accepted");
     }

@@ -144,6 +144,7 @@ public final class PacketCodec {
         for(Edit e:m.log)edit(o,e);
         num(o,m.clockEventsDropped);num(o,m.clockEvents.size());
         for(MatchState.ClockEvent e:m.clockEvents){num(o,e.revision);num(o,e.at);num(o,((e.pausedMs+1)<<1)|(e.running?1:0));}
+        num(o,m.breakElapsed());
     }
     private static String state(DataInputStream i)throws IOException{
         MatchState m=new MatchState(ZERO);m.session=id(i);
@@ -156,6 +157,7 @@ public final class PacketCodec {
         if(clocks>MatchState.MAX_CLOCK_EVENTS)throw new IOException("Clock history size");
         try{for(int k=0;k<clocks;k++){long rev=num(i),at=num(i),flags=num(i);m.recordClock(rev,at,(flags&1)!=0,(flags>>>1)-1);}}
         catch(RuntimeException ex){throw new IOException("Clock history",ex);}
+        try{m.restoreBreakElapsed(num(i));}catch(RuntimeException ex){throw new IOException("Break time",ex);}
         return m.encode();
     }
     private static long positive(String s)throws IOException{
@@ -171,9 +173,9 @@ public final class PacketCodec {
                 case "HELLO":
                     if(f.length!=6&&f.length!=9)throw new IOException("HELLO");
                     id(o,f[1]);num(o,positive(f[2]));journal(o,f[3]);o.writeBoolean(Boolean.parseBoolean(f[4]));num(o,positive(f[5]));
-                    if("6".equals(f[5])||"7".equals(f[5])||"8".equals(f[5])||"9".equals(f[5])||"10".equals(f[5])||"11".equals(f[5])||"12".equals(f[5])||"13".equals(f[5])||"14".equals(f[5])||"15".equals(f[5])||"16".equals(f[5])){
+                    if("6".equals(f[5])||"7".equals(f[5])||"8".equals(f[5])||"9".equals(f[5])||"10".equals(f[5])||"11".equals(f[5])||"12".equals(f[5])||"13".equals(f[5])||"14".equals(f[5])||"15".equals(f[5])||"16".equals(f[5])||"17".equals(f[5])){
                         if(f.length!=9)throw new IOException("HELLO proof");
-                        num(o,positive(f[6]));num(o,positive(f[7]));if(f[5].equals("7")||f[5].equals("8")||f[5].equals("9")||f[5].equals("10")||f[5].equals("11")||f[5].equals("12")||f[5].equals("13")||f[5].equals("14")||f[5].equals("15")||f[5].equals("16"))proof(o,f[8]);else str(o,f[8],64);
+                        num(o,positive(f[6]));num(o,positive(f[7]));if(f[5].equals("7")||f[5].equals("8")||f[5].equals("9")||f[5].equals("10")||f[5].equals("11")||f[5].equals("12")||f[5].equals("13")||f[5].equals("14")||f[5].equals("15")||f[5].equals("16")||f[5].equals("17"))proof(o,f[8]);else str(o,f[8],64);
                     }else if(f.length!=6)throw new IOException("HELLO version");break;
                 case "CLOCK_SET":
                     if(f.length!=5||!(f[4].equals("true")||f[4].equals("false")))throw new IOException("Clock set");
@@ -228,9 +230,9 @@ public final class PacketCodec {
             switch(t){
                 case "HELLO":{
                     String sid=id(i),ep=Long.toString(num(i)),j=journal(i),rel=Boolean.toString(i.readBoolean()),v=Long.toString(num(i));
-                    if(v.equals("6")||v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")||v.equals("15")||v.equals("16")){
+                    if(v.equals("6")||v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")||v.equals("15")||v.equals("16")||v.equals("17")){
                         String rev=Long.toString(num(i)),count=Long.toString(num(i));
-                        f=Wire.pack(t,sid,ep,j,rel,v,rev,count,(v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")||v.equals("15")||v.equals("16"))?proof(i):str(i,64));
+                        f=Wire.pack(t,sid,ep,j,rel,v,rev,count,(v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")||v.equals("15")||v.equals("16")||v.equals("17"))?proof(i):str(i,64));
                     }else f=Wire.pack(t,sid,ep,j,rel,v);break;
                 }
                 case "CLOCK_SET":{
