@@ -64,6 +64,17 @@ public class PairTest extends Instrumentation {
    if(hasDescription(((ViewGroup)v).getChildAt(i),value))return true;
   return false;
  }
+ void peerConfirmationVisible()throws Exception{
+  AtomicBoolean visible=new AtomicBoolean();
+  for(int i=0;i<40&&!visible.get();i++){
+   runOnMainSync(()->{try{
+    Object line=get(activity,"peerLine");
+    visible.set(line instanceof TextView&&((TextView)line).getText().toString().startsWith("Other phone "));
+   }catch(Exception ignored){}});
+   if(!visible.get())Thread.sleep(250);
+  }
+  if(!visible.get())throw new Exception("Peer confirmation not visible");
+ }
  void pairedLayoutAndStableClock()throws Exception{
   AtomicReference<Object> clockRef=new AtomicReference<>();
   runOnMainSync(()->{try{
@@ -88,6 +99,7 @@ public class PairTest extends Instrumentation {
   if(!same.get())throw new Exception("Clock view recreated during ordinary ticking");
  }
  void noStartControls()throws Exception{
+  peerConfirmationVisible();
   AtomicBoolean clear=new AtomicBoolean();
   runOnMainSync(()->{
    View root=activity.getWindow().getDecorView();

@@ -344,7 +344,15 @@ public final class Session {
                 return;
             }
             log("RX "+frameInfo(f));
-            if(host)receiveHost(type,f);else receiveClient(type,f);
+            if(host)receiveHost(type,f);else {
+                receiveClient(type,f);
+                // Only committed host state advances this indicator. Local optimistic
+                // journal edits never advance revision or count as peer confirmation.
+                if(ready&&!quarantined&&state!=null&&
+                    (type.equals("STATE")||type.equals("DELTA")||type.equals("PATCH")||type.equals("GRANT"))){
+                    peerConfirmedEpoch=state.epoch;peerConfirmedRevision=state.revision;
+                }
+            }
             log("RX_DONE "+frameInfo(f));
         }catch(RuntimeException ex){
             notice="Protocol error: "+ex.getMessage();ready=false;frozen=true;quarantined=true;retainPending();clockIntent=null;clockRequestRevision=-1;

@@ -43,11 +43,19 @@ public class SafetyRegressionTest {
     }
     static void ack(){
         Pair p=new Pair();check(p.h.syncHealth().equals("Synced"),"initial ACK");
+        check(p.c.peerConfirmedRevision()==p.c.state.revision,"guest initial host confirmation");
+        long guestConfirmed=p.c.peerConfirmedRevision();
         p.h.edit("GOAL","A","");check(p.h.syncHealth().equals("Sync pending"),"premature synced");
         p.c.receive(p.hc.remove());check(p.h.syncHealth().equals("Sync pending"),"before ACK");
+        check(p.c.peerConfirmedRevision()==p.c.state.revision&&p.c.peerConfirmedRevision()>guestConfirmed,"guest host revision advanced");
         p.ch.remove(); // lose the explicit ACK; the next guest ping must confirm.
         now+=3000;p.c.checkTimeouts();p.pump();
         check(p.h.syncHealth().equals("Synced"),"cumulative ACK recovery");
+        long confirmedBefore=p.c.peerConfirmedRevision();
+        p.c.edit("GOAL","B","");
+        check(p.c.peerConfirmedRevision()==confirmedBefore,"optimistic edit not confirmed");
+        p.pump();
+        check(p.c.peerConfirmedRevision()==p.c.state.revision,"guest confirmed committed edit");
         p.h.receive(Wire.pack("ACK",p.h.state.session,Long.toString(p.h.state.epoch),"999999"));
         check(p.h.peerConfirmedRevision()==p.h.state.revision,"future ACK accepted");
     }
