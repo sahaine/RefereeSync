@@ -646,7 +646,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 3.6",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 3.7",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -699,7 +699,6 @@ public final class MainActivity extends Activity {
             for(String kind:new String[]{"GOAL","GREEN","YELLOW","RED"})
                 teamButtons(kind,team->quickIncident(kind,team),enabled);
             teamButtons("Short corner",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
-            teamButtons("Corner re-award",team->run(s->s.session.edit("SHORT_CORNER",team,"reaward"),false),enabled);
             teamButtons("Sub",this::substitution,enabled);
             gap(8);body.addView(label("Match log",18,navy,true));
             localTime=label("",14,muted,false);body.addView(localTime);
