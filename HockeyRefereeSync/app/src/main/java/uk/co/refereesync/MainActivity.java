@@ -526,17 +526,25 @@ public final class MainActivity extends Activity {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20),dp(8),dp(20),0);return box;
     }
+    private AlertDialog formatDialog;
+    private Spinner formatSpinner;
     private void configureFormat(){
-        LinearLayout box=form();EditText periods=number("Number of periods"),minutes=number("Minutes per period");
-        MatchState m=view.state;periods.setText(Integer.toString(m.format()[0]));minutes.setText(Integer.toString(m.format()[1]));
-        box.addView(periods);box.addView(minutes);
+        MatchState m=view.state;String current=m.format()[0]+"x"+m.format()[1];
+        ArrayList<String> formats=new ArrayList<>(Arrays.asList(MatchState.formatPresets()));
+        // Preserve an existing custom format without silently changing it.
+        if(!formats.contains(current))formats.add(current);
+        LinearLayout box=form();box.addView(label("Periods x minutes per period",14,muted,false));
+        Spinner spinner=choices(formats.toArray(new String[0]));formatSpinner=spinner;
+        spinner.setSelection(formats.indexOf(current));box.addView(spinner);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Match format").setView(box)
             .setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
+        formatDialog=d;
         d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{
-            String f=periods.getText().toString()+"x"+minutes.getText().toString();
+            String f=(String)spinner.getSelectedItem();
             try{MatchState.validateFormat(f);run(s->s.session.edit("FORMAT","A",f),false);d.dismiss();}
-            catch(RuntimeException e){minutes.setError("Use 1–20 periods, 1–180 minutes, max 24 hours");}
-        }));d.show();
+            catch(RuntimeException e){alert("Invalid match format.");}
+        }));
+        d.setOnDismissListener(x->{formatDialog=null;formatSpinner=null;});d.show();
     }
     /** Commit the score/card first; the scorer prompt never delays the match. */
     private void quickIncident(String kind,String team){
@@ -642,6 +650,17 @@ public final class MainActivity extends Activity {
             String.format(Locale.UK,"%02d:%02d",sec/60,sec%60);
     }
     private String format(long ms){long sec=ms/1000;return String.format(Locale.UK,"%02d:%02d",sec/60,sec%60);}
+    private void endMatchButton(){
+        if(view.connected&&view.ready&&view.editable){
+            button("End shared match",()->confirm("End sharing?",
+                "This phone will end its local match. The other phone will continue independently with its current match.",
+                ()->run(s->s.session.requestSharedEnd(),false)),view.canEndShared);
+        }else{
+            button("End on this phone",()->confirm("End local match?",
+                "This disconnects this phone and clears its local match and any pending edits. The other phone keeps its copy.",
+                ()->run(MatchService::newJoin,false)),true);
+        }
+    }
     private void render(){
         if(isFinishing())return;
         renderedKey=uiKey(view);
@@ -661,7 +680,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 4.6",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 4.8",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -735,7 +754,7 @@ public final class MainActivity extends Activity {
             }
             if(view.pending>0)body.addView(label(view.pending+" pending edit(s)",14,orange,true));
             button(m.clockButtonLabel(),()->run(s->s.session.toggleClock(),false),view.clockAvailable);
-            if(m.canConfigure())button("Match format",this::configureFormat,!view.frozen&&(view.editable||view.connected&&view.ready));
+            if(m.canConfigure())button("Match format · "+m.format()[0]+"x"+m.format()[1],this::configureFormat,!view.frozen&&(view.editable||view.connected&&view.ready));
             if(m.canAdvance())button("Next period",()->run(s->s.session.edit("PERIOD","A",Integer.toString(m.period()+1)),false),
                 !view.frozen&&(view.editable||view.connected&&view.ready));
             gap(8);body.addView(label("Record event",19,navy,true));
@@ -745,15 +764,16 @@ public final class MainActivity extends Activity {
                 teamButtons(kind,team->quickIncident(kind,team),enabled);
             teamButtons("Short corner",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
             teamButtons("Sub",this::substitution,enabled);
+            endMatchButton();
             gap(8);body.addView(label("Match log",18,navy,true));
             localTime=label("",14,muted,false);body.addView(localTime);
-            button("Share match log",this::shareMatchLog,true);
             timelineRow("Clock Time","Match Time","Period Time","Action",true);
             if(m.clockEventsDropped>0)body.addView(label(m.clockEventsDropped+" older clock entries omitted",12,muted,false));
             List<MatchLogExport.Entry> entries=MatchLogExport.timeline(m);
             if(entries.isEmpty())body.addView(label("No events recorded",14,muted,false));
             for(MatchLogExport.Entry e:entries)timelineRow(MatchLogExport.clockTime(e.wall),
                 MatchLogExport.time(e.match),"P"+e.period+" "+MatchLogExport.time(e.periodTime),e.action,false);
+            button("Share match log",this::shareMatchLog,true);
         }
         gap(12);body.addView(label(view.state==null?"Link operators":"Match connection",19,navy,true));
         if(view.state==null){
@@ -765,14 +785,6 @@ public final class MainActivity extends Activity {
                 }
             }
             body.addView(label("Compare the linking code on both phones, then accept on both.",13,muted,false));
-        }else if(view.connected&&view.ready&&view.editable){
-            button("End shared match",()->confirm("End sharing?",
-                "This phone will end its local match. The other phone will continue independently with its current match.",
-                ()->run(s->s.session.requestSharedEnd(),false)),view.canEndShared);
-        }else{
-            button("End on this phone",()->confirm("End local match?",
-                "This disconnects this phone and clears its local match and any pending edits. The other phone keeps its copy.",
-                ()->run(MatchService::newJoin,false)),true);
         }
         gap(12);button(advanced?"Hide advanced connection options":"Advanced connection options",()->{advanced=!advanced;render();},true);
         if(advanced){

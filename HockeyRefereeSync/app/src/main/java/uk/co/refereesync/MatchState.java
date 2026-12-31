@@ -98,6 +98,8 @@ public final class MatchState {
     private final LongSupplier now;
     public MatchState(LongSupplier now){this(now,UUID.randomUUID().toString());}
     private MatchState(LongSupplier now,String session){this.now=now;anchorMs=now.getAsLong();this.session=session;}
+    /** Operator presets: number of periods x minutes per period. */
+    public static String[] formatPresets(){return new String[]{"4x10","4x15","2x20","2x30","2x35"};}
     public int[] format(){
         for(int i=log.size()-1;i>=0;i--)if(log.get(i).kind.equals("FORMAT")){
             String[] f=log.get(i).target.split("x",-1);return new int[]{Integer.parseInt(f[0]),Integer.parseInt(f[1])};

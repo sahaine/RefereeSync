@@ -99,6 +99,19 @@ public class PairTest extends Instrumentation {
   }
   if(!visible.get())throw new Exception("Peer confirmation not visible");
  }
+ void checkFormatPresets()throws Exception{
+  click("Match format · 4x15");
+  AtomicBoolean ok=new AtomicBoolean();
+  runOnMainSync(()->{try{
+   Spinner spinner=(Spinner)get(activity,"formatSpinner");
+   android.app.AlertDialog dialog=(android.app.AlertDialog)get(activity,"formatDialog");
+   String[] expected={"4x10","4x15","2x20","2x30","2x35"};
+   boolean valid=spinner!=null&&spinner.getCount()==expected.length&&"4x15".equals(spinner.getSelectedItem());
+   if(valid)for(int i=0;i<expected.length;i++)valid &= expected[i].equals(spinner.getItemAtPosition(i));
+   ok.set(valid&&dialog!=null);if(dialog!=null)dialog.dismiss();
+  }catch(Exception ignored){}});
+  if(!ok.get())throw new Exception("Match format presets missing");
+ }
  void pairedLayoutAndStableClock()throws Exception{
   AtomicReference<Object> clockRef=new AtomicReference<>();
   runOnMainSync(()->{try{
@@ -135,6 +148,11 @@ public class PairTest extends Instrumentation {
    ViewGroup parent=(ViewGroup)undo.getParent();
    if(goal.getParent()==parent||parent.indexOfChild(undo)<0)
       throw new Exception("Undo control missing from event section");
+   Button end=button(root,"End shared match");if(end==null)end=button(root,"End on this phone");
+   Button sub=button(root,"Sub · Home");
+   if(end==null||sub==null||end.getParent()!=parent||((View)sub.getParent()).getParent()!=parent||
+      parent.indexOfChild(end)<=parent.indexOfChild((View)sub.getParent()))
+     throw new Exception("End control must follow event controls");
    View goalRow=(View)goal.getParent();
    if(goalRow.getParent()!=parent||parent.indexOfChild(undo)>=parent.indexOfChild(goalRow))
       throw new Exception("Undo must be the first event control");
@@ -511,6 +529,7 @@ public class PairTest extends Instrumentation {
     sc.getMethod("observeAuthoritative",Consumer.class).invoke(service,observer);
     waitFor("host ready",()->ready());badge("Wi-Fi active match connection");
     badge("Master, holds event edit control");noStartControls();status("stage","host ready");
+    checkFormatPresets();
     click("Start clock");waitFor("clock started",()->running());
     waitFor("clock confirmed",()->confirmed());
     pairedLayoutAndStableClock();
