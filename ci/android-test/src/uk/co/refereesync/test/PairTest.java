@@ -136,6 +136,12 @@ public class PairTest extends Instrumentation {
    if(statusParent.indexOfChild(peer)!=statusParent.indexOfChild(role)+1||
       timeParent.indexOfChild(penalty)!=timeParent.indexOfChild(total)+1)
      throw new Exception("Status or penalty not in requested position");
+   View scoreLine=(View)get(activity,"scoreLine"),clockLine=(View)get(activity,"clock");
+   if(scoreLine==null||clockLine==null)throw new Exception("Score or clock missing");
+   ViewGroup scoreColumn=(ViewGroup)scoreLine.getParent(),timeColumn=(ViewGroup)clockLine.getParent();
+   ViewGroup board=(ViewGroup)scoreColumn.getParent();
+   if(timeColumn.getParent()!=board||board.indexOfChild(scoreColumn)>=board.indexOfChild(timeColumn))
+     throw new Exception("Score must be left of running clock");
    clockRef.set(get(activity,"clock"));
   }catch(Exception e){throw new RuntimeException(e);}});
   if(clockRef.get()==null)throw new Exception("Clock missing");

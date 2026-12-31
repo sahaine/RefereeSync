@@ -23,7 +23,7 @@ public final class MainActivity extends Activity {
     private MatchService service;
     private MatchService.ViewState view;
     private LinearLayout body;
-    private TextView clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,localTime,healthLine,peerLine,linkLine;
+    private TextView scoreLine,clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,localTime,healthLine,peerLine,linkLine;
     private String renderedKey="";
     private final LinkedHashMap<String,String[]> pendingPrompts=new LinkedHashMap<>();
     private AlertDialog scorerDialog;
@@ -472,7 +472,7 @@ public final class MainActivity extends Activity {
         MatchState m=view.state;if(m==null)return;
         long remaining=Math.max(0,m.periodEnd()-m.elapsed());
         setText(clock,format((remaining+999)/1000*1000));
-        setText(periodClock,periodText(m)+" · remaining");
+        setText(periodClock,periodText(m));
         setText(totalClock,"Total match time "+format(m.elapsed()));
         if(breakClock!=null&&m.canAdvance()){
             long left=m.breakRemaining();setText(breakClock,left>0?"Interval · "+format((left+999)/1000*1000):"Interval complete");
@@ -638,7 +638,7 @@ public final class MainActivity extends Activity {
             body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(18),dp(16),dp(28));
             scroll.addView(body);setContentView(scroll);
         }else body.removeAllViews();
-        clock=periodClock=penaltyClock=totalClock=breakClock=cornerClock=localTime=healthLine=peerLine=linkLine=null;
+        scoreLine=clock=periodClock=penaltyClock=totalClock=breakClock=cornerClock=localTime=healthLine=peerLine=linkLine=null;
         LinearLayout heading=new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         ImageView mark=new ImageView(this);
@@ -648,7 +648,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 3.9",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 4.0",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -678,10 +678,23 @@ public final class MainActivity extends Activity {
             roleRow.addView(healthLine,hp);
             body.addView(roleRow);
             peerLine=label(peerText(),14,muted,false);body.addView(peerLine);
-            gap(10);body.addView(label("HOME                      AWAY",12,muted,true));
-            body.addView(label(m.score("A")+"       :       "+m.score("B"),38,navy,true));
-            periodClock=label(periodText(m)+" · remaining",17,navy,true);body.addView(periodClock);
-            clock=label("",44,navy,true);body.addView(clock);
+            gap(10);
+            LinearLayout scoreboard=new LinearLayout(this);scoreboard.setOrientation(LinearLayout.HORIZONTAL);
+            scoreboard.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout scoreColumn=new LinearLayout(this);scoreColumn.setOrientation(LinearLayout.VERTICAL);
+            scoreColumn.addView(label("HOME : AWAY",12,muted,true));
+            scoreLine=label(String.format(Locale.UK,"%02d : %02d",m.score("A"),m.score("B")),38,navy,true);
+            scoreLine.setSingleLine(true);scoreLine.setAutoSizeTextTypeUniformWithConfiguration(20,38,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            scoreColumn.addView(scoreLine);
+            LinearLayout timeColumn=new LinearLayout(this);timeColumn.setOrientation(LinearLayout.VERTICAL);
+            timeColumn.setGravity(Gravity.END);
+            periodClock=label(periodText(m),13,muted,true);timeColumn.addView(periodClock);
+            clock=label("",40,navy,true);clock.setSingleLine(true);
+            clock.setAutoSizeTextTypeUniformWithConfiguration(20,40,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            clock.setGravity(Gravity.END);timeColumn.addView(clock,-1,-2);
+            scoreboard.addView(scoreColumn,new LinearLayout.LayoutParams(0,-2,1));
+            scoreboard.addView(timeColumn,new LinearLayout.LayoutParams(0,-2,1));
+            body.addView(scoreboard);
             totalClock=label("",13,muted,false);body.addView(totalClock);
             if(m.canAdvance()){breakClock=label("",30,orange,true);body.addView(breakClock);}
             penaltyClock=label(penaltyText(m),14,muted,false);body.addView(penaltyClock);
