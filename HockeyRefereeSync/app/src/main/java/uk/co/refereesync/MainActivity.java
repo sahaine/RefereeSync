@@ -84,6 +84,10 @@ public final class MainActivity extends Activity {
         }
         ui.postDelayed(this,250);
     }};
+    // Match controls must not accidentally exit on an Android Back gesture.
+    // Dialogs retain their own Back/Cancel handling.
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() { }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         pendingCards.addAll(getSharedPreferences("ui",MODE_PRIVATE).getStringSet("pendingCards",Collections.emptySet()));
