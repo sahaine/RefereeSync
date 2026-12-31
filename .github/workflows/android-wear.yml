@@ -44,9 +44,3 @@ jobs:
           mkdir -p build/companion
           cp "$PHONE" build/companion/RefereeSync-Phone-Wear-v6.8.apk
           cp "$WATCH" build/companion/RefereeSync-Watch-v6.8.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: RefereeSync-wear-pair
-          path: HockeyRefereeSync/build/companion/*.apk
-          retention-days: 7
-          if-no-files-found: error
