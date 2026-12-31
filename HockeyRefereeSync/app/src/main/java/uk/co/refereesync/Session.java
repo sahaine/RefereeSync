@@ -46,12 +46,51 @@ public final class Session {
     }
     public long roundTripMs(){return rttMs;}
     public long clockSyncSerial(){return clockSyncSerial;}
+    // 0: none, 1: peer requested independent continuation, 2: local end confirmed.
+    private int sharedEndDisposition=0;
+    private boolean sharedEndPending=false;
+    private long sharedEndDeadline=0;
+    public int sharedEndDisposition(){return sharedEndDisposition;}
+    public boolean canEndShared(){
+        return connected&&ready&&canEdit()&&!sharedEndPending&&sharedEndDisposition==0&&
+            pending==null&&reviewIntent==null&&clockIntent==null&&!releasing&&journal.isEmpty()&&
+            peerConfirmedEpoch==state.epoch&&peerConfirmedRevision>=state.revision;
+    }
+    public void requestSharedEnd(){
+        if(!canEndShared()){notice="Wait for both phones to confirm the latest revision";return;}
+        sharedEndPending=true;sharedEndDeadline=now.getAsLong()+8000;
+        notice="Waiting for the other phone to accept independent continuation";
+        emit("END_SHARE",state.session,Long.toString(state.epoch),Long.toString(state.revision));
+        persist.run();
+    }
+    private void receiveSharedEnd(String[] f){
+        if(f.length!=4||state==null)throw new IllegalArgumentException("End request");
+        long ep=Long.parseLong(f[2]),rev=Long.parseLong(f[3]);
+        if(!state.session.equals(f[1]))return;
+        boolean accepted=ready&&!quarantined&&!recoveryHold&&!frozen&&!releasing&&
+            !sharedEndPending&&sharedEndDisposition==0&&pending==null&&reviewIntent==null&&
+            clockIntent==null&&journal.isEmpty()&&ep==state.epoch&&rev==state.revision&&
+            state.owner.equals(host?"C":"H");
+        emit("END_REPLY",state.session,Long.toString(ep),Long.toString(rev),Boolean.toString(accepted));
+        if(accepted){
+            sharedEndDisposition=1;sharedEndPending=true;
+            notice="Other phone ended sharing; continuing independently";persist.run();
+        }
+    }
+    private void receiveEndReply(String[] f){
+        if(f.length!=5||!(f[4].equals("true")||f[4].equals("false")))throw new IllegalArgumentException("End reply");
+        if(!sharedEndPending||sharedEndDisposition!=0||state==null||!state.session.equals(f[1])||
+            Long.parseLong(f[2])!=state.epoch||Long.parseLong(f[3])!=state.revision)return;
+        sharedEndPending=false;
+        if(Boolean.parseBoolean(f[4])){sharedEndDisposition=2;notice="Shared end confirmed";persist.run();}
+        else {notice="Other phone could not end sharing; sync and try again";persist.run();}
+    }
     private boolean recoveryHold=false;
     /** Changes whenever a copied UI view must be refreshed, including clock-only samples. */
     public String displayFingerprint(){
         MatchState st=state;
         return connected+"|"+ready+"|"+frozen+"|"+canEdit()+"|"+pendingCount()+"|"+
-            notice+"|"+syncHealth()+"|"+clockSyncSerial+"|"+clockRequestRevision+"|"+peerConfirmedRevision+"|"+
+            notice+"|"+syncHealth()+"|"+sharedEndPending+"|"+sharedEndDisposition+"|"+canEndShared()+"|"+clockSyncSerial+"|"+clockRequestRevision+"|"+peerConfirmedRevision+"|"+
             (reviewIntent==null?"":reviewIntent.id)+"|"+
             (st==null?"":st.session+":"+st.epoch+":"+st.revision+":"+st.log.size()+":"+st.running);
     }
@@ -150,7 +189,7 @@ public final class Session {
         peerConfirmedRevision=peerConfirmedEpoch=-1;
         lastRx=lastPing=lastClockSync=now.getAsLong();rttMs=-1;log("LINK_OPEN");
         notice="Connecting match state";
-        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"18",
+        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"19",
             state==null?"0":Long.toString(state.revision),state==null?"0":Integer.toString(state.log.size()),
             state==null?"":state.prefixProof(state.log.size()));
         persist.run();
@@ -158,6 +197,7 @@ public final class Session {
     public void disconnected(){
         connected=false;ready=false;offerEpoch=0;revokeSent=false;retainPending();
         clockRequestRevision=-1;clockIntent=null;
+        if(sharedEndDisposition==0)sharedEndPending=false;
         peerConfirmedRevision=peerConfirmedEpoch=-1;
         // A pre-commit offer never grants editing. A release stays frozen until reconciled.
         if(host)frozen=quarantined;else frozen=releasing||quarantined;
@@ -171,6 +211,7 @@ public final class Session {
      * with a goal/card without delaying the original score or card. */
     public void editWithId(String kind,String team,String target,String id){
         if(!UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException("Invalid event ID");
+        if(sharedEndPending){notice="Shared end is pending";return;}
         if(state==null){notice="Join or start a match first";return;}
         if(clockIntent!=null){notice="Clock handover is pending";return;}
         if(reviewIntent!=null){notice="Review the previous unrecorded tap first";return;}
@@ -236,7 +277,7 @@ public final class Session {
             log("HEARTBEAT_TIMEOUT silentMs="+(t-lastRx));
             disconnected();notice="Connection timed out; reconnect to resync";persist.run();return true;
         }
-        if(host&&state!=null&&state.running&&state.atPeriodEnd()&&!quarantined&&!recoveryHold){
+        if(host&&state!=null&&state.running&&state.atPeriodEnd()&&!quarantined&&!recoveryHold&&!sharedEndPending){
             setClock(false);notice="Period ended";log("PERIOD_ENDED");
         }
         // The guest probes every 3s; the host also probes every 12s for RTT.
@@ -251,6 +292,10 @@ public final class Session {
         }
         if(host&&connected&&ready&&state!=null&&state.running&&t-lastClockSync>=15000){
             lastClockSync=t;emit("TIME",state.session,Long.toString(state.epoch),Long.toString(state.revision),Long.toString(state.elapsed()));
+        }
+        if(sharedEndPending&&sharedEndDisposition==0&&t>=sharedEndDeadline){
+            sharedEndPending=false;notice="Shared end not confirmed; check the other phone before retrying";
+            log("SHARED_END_TIMEOUT");persist.run();
         }
         if(clockIntent!=null && t>=clockRequestDeadline){
             clockRequestRevision=-1;clockIntent=null;notice="Clock request not confirmed; check the clock before retrying";
@@ -270,6 +315,7 @@ public final class Session {
     /** Clock changes require the same confirmed master lock as incidents.
      * The host remains the authoritative clock timekeeper and lock arbiter. */
     public void toggleClock(){
+        if(sharedEndPending){notice="Shared end is pending";return;}
         if(!clockAvailable()){notice="Connect and wait for sync before changing the clock";return;}
         boolean desired=!state.running;
         if(canEdit()){
@@ -346,6 +392,8 @@ public final class Session {
                 if(!host&&ready&&state!=null&&Long.parseLong(f[2])>state.revision)resync();
                 return;
             }
+            if(type.equals("END_SHARE")){receiveSharedEnd(f);return;}
+            if(type.equals("END_REPLY")){receiveEndReply(f);return;}
             log("RX "+frameInfo(f));
             if(host)receiveHost(type,f);else {
                 receiveClient(type,f);
@@ -366,7 +414,7 @@ public final class Session {
         if(type.equals("HELLO")){
             ready=false;
             if(recoveryHold){emit("ERROR","Recovered snapshot requires manual review.");return;}
-            if(f.length!=9||!"18".equals(f[5])){
+            if(f.length!=9||!"19".equals(f[5])){
                 ready=false;notice="Protocol version mismatch; update both phones";
                 emit("ERROR",notice);log("VERSION_MISMATCH");return;
             }

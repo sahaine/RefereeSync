@@ -64,3 +64,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/p
 java -cp build/protocol-test IntervalClockTest
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/TimelineCornerTest.java
 java -cp build/protocol-test TimelineCornerTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/SharedEndTest.java
+java -cp build/protocol-test SharedEndTest

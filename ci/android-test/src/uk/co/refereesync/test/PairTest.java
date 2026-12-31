@@ -39,6 +39,9 @@ public class PairTest extends Instrumentation {
  boolean ready()throws Exception{return (Boolean)engine(s->get(get(s,"session"),"ready"));}
  boolean connected()throws Exception{return (Boolean)engine(s->get(get(s,"session"),"connected"));}
  int score(String team)throws Exception{return (Integer)engine(s->{Object st=get(get(s,"session"),"state");return st==null?0:call(st,"score",new Class[]{String.class},team);});}
+ void checkIndependentScore()throws Exception{
+  if(score("A")!=1||score("B")!=1)throw new Exception("Independent match lost score");
+ }
  boolean running()throws Exception{return (Boolean)engine(s->{Object st=get(get(s,"session"),"state");return st!=null&&((Boolean)get(st,"running"));});}
  int cards(String kind,String team)throws Exception{return (Integer)engine(s->{
   Object st=get(get(s,"session"),"state");if(st==null)return 0;
@@ -423,6 +426,7 @@ public class PairTest extends Instrumentation {
     status("linkCode",code.get());
     engine(s->{call(s,"confirmLink",new Class[]{boolean.class},true);return null;});
     waitFor("mutual approval",()->ready());
+    String originalMatch=(String)engine(s->get(get(get(s,"session"),"state"),"session"));
     if(autoHost){
      click("GOAL · Home");waitFor("guest goal",()->score("B")==1);
     badge("Slave, does not hold event edit control");
@@ -431,7 +435,19 @@ public class PairTest extends Instrumentation {
      waitFor("guest goal committed",()->score("B")==1&&pending()==0);
     }
     waitFor("both goals",()->score("A")==1&&score("B")==1);
-    Thread.sleep(3000);result.putString("result","PASS "+role);finish(Activity.RESULT_OK,result);return;
+    if(autoGuest){
+     waitFor("shared end available",()->(Boolean)engine(s->call(get(s,"session"),"canEndShared",new Class[]{})));
+     engine(s->{call(get(s,"session"),"requestSharedEnd",new Class[]{});return null;});
+     waitMs=20000;waitFor("ending phone cleared",()->empty());
+    }else{
+     waitMs=20000;waitFor("peer continues independently",()->(Boolean)engine(s->{
+      Object session=get(s,"session"),state=get(session,"state");
+      return state!=null&&!originalMatch.equals(get(state,"session"))&&
+        (Boolean)get(session,"host")&&!(Boolean)get(session,"connected");
+     }));
+     checkIndependentScore();
+    }
+    result.putString("result","PASS "+role);finish(Activity.RESULT_OK,result);return;
    }
    boolean qrHost="qrhost".equals(role),qrGuest="qrguest".equals(role);
    if(qrHost){

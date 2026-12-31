@@ -39,7 +39,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
     public static final class ViewState {
         public final MatchState state;
         final ConnectionRoute connectionRoute;
-        final boolean clockAvailable;
+        final boolean clockAvailable,canEndShared;
         public final boolean host,connected,ready,frozen,editable,simulation,usingWifi,reconnecting,usingNearby;
         public final int pending,queueDepth;public final long rttMs,queueHighWater,queueMaxAgeMs,peerConfirmedRevision;
         public final String notice,health,transport,code,addresses,review,confirmation;
@@ -50,7 +50,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
             peerConfirmedRevision=m==null?-1:m.peerConfirmedRevision();rttMs=m==null?-1:m.roundTripMs();queueDepth=s.active==null?0:s.active.queueDepth();
             queueHighWater=s.active==null?0:s.active.queueHighWater();queueMaxAgeMs=s.active==null?0:s.active.queueMaxAgeMs();
             review=m==null||m.reviewIntent()==null?"":m.reviewIntent().kind+" · "+MatchState.teamMark(m.reviewIntent().team);
-            clockAvailable=m!=null&&m.clockAvailable();
+            clockAvailable=m!=null&&m.clockAvailable();canEndShared=m!=null&&m.canEndShared();
             host=m!=null&&m.host;connected=m!=null&&m.connected;ready=m!=null&&m.ready;
             frozen=m==null||m.frozen;editable=m!=null&&m.canEdit()&&m.reviewIntent()==null;pending=m==null?0:m.pendingCount();
             notice=!s.fatal.isEmpty()?s.fatal:m==null?"Starting":m.notice;
@@ -269,9 +269,27 @@ public final class MatchService extends Service implements MatchTransport.Listen
         try{session.connected();session.notice=name+" connected";}catch(RuntimeException e){fatal="Storage failure; editing paused";}
         publish();
     }
+    private Session endingSession;
+    private void handleSharedEnd(){
+        Session current=session;
+        int disposition=current==null?0:current.sharedEndDisposition();
+        if(disposition==0||endingSession==current)return;
+        endingSession=current;
+        // Give the ordered transport time to flush the reply before closing it.
+        engine.postDelayed(()->{
+            if(session!=current||taskClosing)return;
+            if(disposition==1){
+                independent();session.notice="Other phone ended sharing; this match is independent";
+            }else {
+                newJoin();session.notice="Shared match ended; other phone continues independently";
+            }
+            endingSession=null;save();publish();
+        },disposition==1?1000:300);
+    }
     @Override public void frame(String frame){
         if(taskClosing)return;
         try{if(outage==null||!outage.consume(frame))session.receive(frame);
+            handleSharedEnd();
             if(!session.host&&session.ready&&!session.quarantined)retryBudget.reset();
         }
         catch(RuntimeException e){fatal="Storage or protocol failure; editing paused";session.frozen=true;session.quarantined=true;if(active!=null)active.stop();}
@@ -282,6 +300,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
     }
     @Override public void closed(String reason){
         if(taskClosing)return;
+        if(session!=null&&session.sharedEndDisposition()!=0){handleSharedEnd();return;}
         if(outage!=null)outage.reset();
         try{session.disconnected();session.notice=reason;}catch(RuntimeException e){fatal="Storage failure; editing paused";}
         if(fatal.isEmpty()&&!session.host&&(retryDevice!=null||!retryIp.isEmpty())&&!retryScheduled){
@@ -361,7 +380,9 @@ public final class MatchService extends Service implements MatchTransport.Listen
     void independent(){
         if(session.state==null)return;
         MatchState copy=session.state.copy(now);stopLink();session=make(true);
-        copy.session=UUID.randomUUID().toString();copy.owner="H";copy.epoch=1;copy.revision=0;
+        copy.session=UUID.randomUUID().toString();copy.owner="H";copy.epoch=1;
+        // Keep the revision high enough for the retained clock-history revisions.
+        // The new session ID separates the independent copy from the old link.
         session.state=copy;session.notice="Independent local copy";prefs.edit().remove("peer").apply();save();
     }
     /** Removing the app from Recents is an explicit end to this lab link.

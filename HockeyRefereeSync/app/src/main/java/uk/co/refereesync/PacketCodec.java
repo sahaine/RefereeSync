@@ -14,7 +14,7 @@ public final class PacketCodec {
     private PacketCodec(){}
     private static final int MAGIC=0xd5, MAX=65535;
     private static final String[] TYPES={"","HELLO","STATE","WANT","OFFER","READY","REVOKE",
-        "RELEASED","EDIT","CANCEL","ERROR","PING","PONG","SIM_BEGIN","SIM_RESUME","SIM_ACK","DELTA","RESYNC","GRANT","PATCH","TIME","ACK","CLOCK_SET","CLOCK_REPLY"};
+        "RELEASED","EDIT","CANCEL","ERROR","PING","PONG","SIM_BEGIN","SIM_RESUME","SIM_ACK","DELTA","RESYNC","GRANT","PATCH","TIME","ACK","CLOCK_SET","CLOCK_REPLY","END_SHARE","END_REPLY"};
     private static final String[] KINDS={"GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD","ANNOTATE","SHORT_CORNER","CORNER_END"};
     private static final java.util.function.LongSupplier ZERO=()->0L;
     private static int index(String[] a,String s)throws IOException{
@@ -180,9 +180,9 @@ public final class PacketCodec {
                 case "HELLO":
                     if(f.length!=6&&f.length!=9)throw new IOException("HELLO");
                     id(o,f[1]);num(o,positive(f[2]));journal(o,f[3]);o.writeBoolean(Boolean.parseBoolean(f[4]));num(o,positive(f[5]));
-                    if("6".equals(f[5])||"7".equals(f[5])||"8".equals(f[5])||"9".equals(f[5])||"10".equals(f[5])||"11".equals(f[5])||"12".equals(f[5])||"13".equals(f[5])||"14".equals(f[5])||"15".equals(f[5])||"16".equals(f[5])||"17".equals(f[5])||"18".equals(f[5])||"18".equals(f[5])){
+                    if("6".equals(f[5])||"7".equals(f[5])||"8".equals(f[5])||"9".equals(f[5])||"10".equals(f[5])||"11".equals(f[5])||"12".equals(f[5])||"13".equals(f[5])||"14".equals(f[5])||"15".equals(f[5])||"16".equals(f[5])||"17".equals(f[5])||"18".equals(f[5])||"19".equals(f[5])||"18".equals(f[5])||"19".equals(f[5])){
                         if(f.length!=9)throw new IOException("HELLO proof");
-                        num(o,positive(f[6]));num(o,positive(f[7]));if(f[5].equals("7")||f[5].equals("8")||f[5].equals("9")||f[5].equals("10")||f[5].equals("11")||f[5].equals("12")||f[5].equals("13")||f[5].equals("14")||f[5].equals("15")||f[5].equals("16")||f[5].equals("17")||f[5].equals("18")||f[5].equals("18"))proof(o,f[8]);else str(o,f[8],64);
+                        num(o,positive(f[6]));num(o,positive(f[7]));if(f[5].equals("7")||f[5].equals("8")||f[5].equals("9")||f[5].equals("10")||f[5].equals("11")||f[5].equals("12")||f[5].equals("13")||f[5].equals("14")||f[5].equals("15")||f[5].equals("16")||f[5].equals("17")||f[5].equals("18")||f[5].equals("19")||f[5].equals("18")||f[5].equals("19"))proof(o,f[8]);else str(o,f[8],64);
                     }else if(f.length!=6)throw new IOException("HELLO version");break;
                 case "CLOCK_SET":
                     if(f.length!=5||!(f[4].equals("true")||f[4].equals("false")))throw new IOException("Clock set");
@@ -199,6 +199,12 @@ public final class PacketCodec {
                     num(o,positive(f[5]));proof(o,f[6]);num(o,positive(f[7]));
                     o.writeBoolean(Boolean.parseBoolean(f[8]));journal(o,f[9]);break;
                 case "STATE": if(f.length!=2)throw new IOException("STATE");state(o,f[1]);break;
+                case "END_SHARE":
+                    if(f.length!=4)throw new IOException("Shared end");
+                    id(o,f[1]);num(o,positive(f[2]));num(o,positive(f[3]));break;
+                case "END_REPLY":
+                    if(f.length!=5||!(f[4].equals("true")||f[4].equals("false")))throw new IOException("Shared end reply");
+                    id(o,f[1]);num(o,positive(f[2]));num(o,flag(positive(f[3]),Boolean.parseBoolean(f[4])));break;
                 case "OFFER":case "WANT":case "ACK":
                     if(f.length!=4)throw new IOException("Handover");id(o,f[1]);num(o,positive(f[2]));num(o,positive(f[3]));break;
                 case "GRANT":
@@ -237,9 +243,9 @@ public final class PacketCodec {
             switch(t){
                 case "HELLO":{
                     String sid=id(i),ep=Long.toString(num(i)),j=journal(i),rel=Boolean.toString(i.readBoolean()),v=Long.toString(num(i));
-                    if(v.equals("6")||v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")||v.equals("15")||v.equals("16")||v.equals("17")||v.equals("18")||v.equals("18")){
+                    if(v.equals("6")||v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")||v.equals("15")||v.equals("16")||v.equals("17")||v.equals("18")||v.equals("19")||v.equals("18")||v.equals("19")){
                         String rev=Long.toString(num(i)),count=Long.toString(num(i));
-                        f=Wire.pack(t,sid,ep,j,rel,v,rev,count,(v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")||v.equals("15")||v.equals("16")||v.equals("17")||v.equals("18")||v.equals("18"))?proof(i):str(i,64));
+                        f=Wire.pack(t,sid,ep,j,rel,v,rev,count,(v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")||v.equals("15")||v.equals("16")||v.equals("17")||v.equals("18")||v.equals("19")||v.equals("18")||v.equals("19"))?proof(i):str(i,64));
                     }else f=Wire.pack(t,sid,ep,j,rel,v);break;
                 }
                 case "CLOCK_SET":{
@@ -254,6 +260,11 @@ public final class PacketCodec {
                 case "PATCH":f=Wire.pack(t,id(i),Long.toString(num(i)),Long.toString(num(i)),Long.toString(num(i)),
                     Long.toString(num(i)),proof(i),Long.toString(num(i)),Boolean.toString(i.readBoolean()),journal(i));break;
                 case "STATE":f=Wire.pack(t,state(i));break;
+                case "END_SHARE":f=Wire.pack(t,id(i),Long.toString(num(i)),Long.toString(num(i)));break;
+                case "END_REPLY":{
+                    String sid=id(i),ep=Long.toString(num(i));long flags=num(i);
+                    f=Wire.pack(t,sid,ep,Long.toString(flags>>>1),Boolean.toString((flags&1)!=0));break;
+                }
                 case "OFFER":case "WANT":case "ACK":
                     f=Wire.pack(t,id(i),Long.toString(num(i)),Long.toString(num(i)));break;
                 case "GRANT":{

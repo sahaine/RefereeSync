@@ -447,7 +447,7 @@ public final class MainActivity extends Activity {
         MatchState m=v.state;
         StringBuilder k=new StringBuilder().append(m==null?"none":m.session+":"+m.revision+":"+m.epoch+":"+m.running)
             .append("|").append(v.host).append(v.connected).append(v.ready).append(v.frozen).append(v.editable)
-            .append(v.clockAvailable).append(v.pending).append(v.review).append(v.connectionRoute)
+            .append(v.clockAvailable).append(v.canEndShared).append(v.pending).append(v.review).append(v.connectionRoute)
             .append(v.usingNearby).append(v.reconnecting).append(v.confirmation).append(!v.code.isEmpty());
         if(advanced||v.usingNearby&&!v.connected)k.append(v.notice).append(v.transport);
         for(NearbyLink.Candidate c:v.nearbyPeers)k.append("|").append(c.key).append(":").append(c.label);
@@ -659,7 +659,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 4.2",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 4.3",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -676,6 +676,8 @@ public final class MainActivity extends Activity {
         MatchState m=view.state;
         if(m!=null){
             boolean enabled=view.review.isEmpty()&&(view.editable||(view.connected&&view.ready&&!view.frozen));
+            if(view.notice.equals("Other phone ended sharing; this match is independent"))
+                body.addView(label(view.notice,15,orange,true));
             boolean master=(view.host?"H":"C").equals(m.owner);
             LinearLayout roleRow=new LinearLayout(this);
             roleRow.setOrientation(LinearLayout.HORIZONTAL);roleRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -750,6 +752,10 @@ public final class MainActivity extends Activity {
                 }
             }
             body.addView(label("Compare the linking code on both phones, then accept on both.",13,muted,false));
+        }else if(view.connected&&view.ready&&view.editable){
+            button("End shared match",()->confirm("End sharing?",
+                "This phone will end its local match. The other phone will continue independently with its current match.",
+                ()->run(s->s.session.requestSharedEnd(),false)),view.canEndShared);
         }else{
             button("End on this phone",()->confirm("End local match?",
                 "This disconnects this phone and clears its local match and any pending edits. The other phone keeps its copy.",
