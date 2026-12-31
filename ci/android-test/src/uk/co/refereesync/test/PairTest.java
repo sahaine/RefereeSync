@@ -146,8 +146,11 @@ public class PairTest extends Instrumentation {
      throw new Exception("Penalty not in requested position");
    View scoreLine=(View)get(activity,"scoreLine"),clockLine=(View)get(activity,"clock");
    if(scoreLine==null||clockLine==null)throw new Exception("Score or clock missing");
-   ViewGroup scoreColumn=(ViewGroup)scoreLine.getParent(),timeColumn=(ViewGroup)clockLine.getParent();
-   ViewGroup board=(ViewGroup)scoreColumn.getParent();
+   ViewGroup homeColumn=(ViewGroup)scoreLine.getParent(),scoreColumn=(ViewGroup)homeColumn.getParent();
+   ViewGroup timeColumn=(ViewGroup)clockLine.getParent(),board=(ViewGroup)scoreColumn.getParent();
+   TextView homeLabel=(TextView)homeColumn.getChildAt(0);
+   if(!"HOME".contentEquals(homeLabel.getText())||scoreColumn.getChildCount()!=3)
+     throw new Exception("Score labels not aligned with digits");
    if(timeColumn.getParent()!=board||board.indexOfChild(scoreColumn)>=board.indexOfChild(timeColumn))
      throw new Exception("Score must be left of running clock");
    clockRef.set(get(activity,"clock"));
