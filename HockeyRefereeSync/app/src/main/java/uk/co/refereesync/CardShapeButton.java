@@ -11,10 +11,14 @@ import android.widget.Button;
 /** A compact, accessible touch target. Shape as well as colour identifies the card. */
 final class CardShapeButton extends Button {
     private final int kind;
+    private final boolean bright;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path triangle=new Path();
     CardShapeButton(Context context,String kind,String team,Runnable action,boolean enabled){
-        super(context);
+        this(context,kind,team,action,enabled,false);
+    }
+    CardShapeButton(Context context,String kind,String team,Runnable action,boolean enabled,boolean bright){
+        super(context);this.bright=bright;
         this.kind=kind.equals("GREEN")?1:kind.equals("YELLOW")?2:3;
         setTag("card-shape:"+(this.kind==1?"triangle":this.kind==2?"square":"circle"));
         setText("");setContentDescription(kind+" · "+(team.equals("A")?"Home":"Away"));
@@ -27,8 +31,9 @@ final class CardShapeButton extends Button {
     }
     private float dp(float n){return n*getResources().getDisplayMetrics().density;}
     @Override protected void onDraw(Canvas canvas){
-        float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(dp(15),Math.min(getWidth(),getHeight())*.34f);
+        float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(dp(bright?25:15),Math.min(getWidth(),getHeight())*.34f);
         int fill=kind==1?0xffa7e3b1:kind==2?0xffffe69a:0xfff5a6a6;
+        if(bright)fill=kind==1?0xff50ef63:kind==2?0xffffe66c:0xffff3039;
         int edge=kind==1?0xff24733d:kind==2?0xff806000:0xffa52532;
         paint.setStyle(Paint.Style.FILL);paint.setColor(fill);paint.setAlpha(isEnabled()?255:100);
         if(kind==1){

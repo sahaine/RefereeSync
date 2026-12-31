@@ -36,6 +36,11 @@ public final class WearFrame {
         this.penalties=Collections.unmodifiableList(new ArrayList<>(penalties));
         this.recordedIds=Collections.unmodifiableSet(new HashSet<>(ids));
     }
+    /** Hit testing in the normalized 300 x 300 round face coordinate space. */
+    public static int penaltySide(float x,float y){
+        if(x<20||x>280||y<175||y>247)return -1;
+        return x<150?0:1;
+    }
     public long elapsedAt(long now){
         return Math.min(periodEnd,elapsed+(running?Math.max(0,now-wall):0));
     }

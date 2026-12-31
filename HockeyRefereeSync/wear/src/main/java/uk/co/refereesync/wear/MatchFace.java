@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.*;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import java.util.function.IntConsumer;
 import uk.co.refereesync.WearFrame;
 import java.util.Locale;
 
@@ -11,13 +13,48 @@ import java.util.Locale;
 final class MatchFace extends View {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Runnable details;
+    private final IntConsumer addCard;
+    private final int homeAction=View.generateViewId(),awayAction=View.generateViewId();
+    private int pressedSide=-1;
     private WearFrame frame;
     private boolean linked;
     private String notice="";
     private static final int BG=0xff102331,WHITE=0xfff6f8fb,MUTED=0xffa9bdc9,
         CYAN=0xff55d9e8,OFF=0xff73828c,GREEN=0xff72e2a0,YELLOW=0xffffcf68,RED=0xffff8185;
-    MatchFace(Context c,Runnable details){super(c);this.details=details;setClickable(true);
-        setOnClickListener(v->details.run());setContentDescription("Match screen, tap to add a card");}
+    MatchFace(Context c,Runnable details,IntConsumer addCard){super(c);this.details=details;this.addCard=addCard;setClickable(true);
+        setOnClickListener(v->details.run());setContentDescription("Match screen, tap to add an event");}
+    private int sideAt(float x,float y){
+        float scale=Math.min(getWidth(),getHeight())/300f;if(scale<=0)return -1;
+        return WearFrame.penaltySide((x-(getWidth()-300*scale)/2)/scale,
+            (y-(getHeight()-300*scale)/2)/scale);
+    }
+    @Override public boolean onTouchEvent(MotionEvent e){
+        int side=sideAt(e.getX(),e.getY());
+        if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
+            pressedSide=side;if(side>=0){setPressed(true);return true;}
+        }else if(pressedSide>=0){
+            if(e.getActionMasked()==MotionEvent.ACTION_UP){
+                int selected=pressedSide;pressedSide=-1;setPressed(false);
+                if(side==selected){announceForAccessibility(selected==0?"Home card":"Away card");addCard.accept(selected);}
+            }else if(e.getActionMasked()==MotionEvent.ACTION_CANCEL){pressedSide=-1;setPressed(false);}
+            return true;
+        }
+        return super.onTouchEvent(e);
+    }
+    @Override public boolean performClick(){
+        // Penalty targets have their own action; the centre opens the event menu.
+        if(pressedSide>=0)return true;
+        return super.performClick();
+    }
+    @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info){
+        super.onInitializeAccessibilityNodeInfo(info);
+        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(homeAction,"Add Home card"));
+        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(awayAction,"Add Away card"));
+    }
+    @Override public boolean performAccessibilityAction(int action,android.os.Bundle args){
+        if(action==homeAction||action==awayAction){addCard.accept(action==homeAction?0:1);return true;}
+        return super.performAccessibilityAction(action,args);
+    }
     void setFrame(WearFrame f,boolean linked,String notice){
         frame=f;this.linked=linked;this.notice=notice;
         setContentDescription(f==null?"No match data": "Home "+f.home+", Away "+f.away+

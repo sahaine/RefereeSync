@@ -3,6 +3,8 @@ import java.util.*;
 public final class WearFrameTest {
  static void check(boolean v,String m){if(!v)throw new AssertionError(m);}
  public static void main(String[] args){
+  check(WearFrame.penaltySide(94,224)==0&&WearFrame.penaltySide(206,224)==1,"team hit targets");
+  check(WearFrame.penaltySide(150,100)==-1&&WearFrame.penaltySide(5,224)==-1,"outside targets");
   List<WearFrame.Penalty> ps=Arrays.asList(
    new WearFrame.Penalty(0,1,15000,0),new WearFrame.Penalty(0,2,12000,0),
    new WearFrame.Penalty(1,2,11000,0),new WearFrame.Penalty(1,1,9000,1000000));

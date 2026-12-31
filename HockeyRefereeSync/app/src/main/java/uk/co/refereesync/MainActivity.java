@@ -27,6 +27,7 @@ public final class MainActivity extends Activity {
     private LinearLayout actionBanner;
     private long bannerAt=-1;
     private TextView scoreLine,clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,healthLine,linkLine;
+    private Button homePenalty,awayPenalty;
     private Button cornerTaken;
     private String penaltyStyle="";
     private String renderedKey="";
@@ -141,6 +142,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onStop(){
         visible=false;uiStarted=false;
+        if(cardPicker!=null)cardPicker.dismiss();
         if(scorerDialog!=null){
             if(scorerActive!=null&&!scorerActive[1].equals("GOAL"))pendingPrompts.put(scorerActive[0],scorerActive);
             scorerDialog.dismiss();
@@ -539,20 +541,30 @@ public final class MainActivity extends Activity {
         }
         body.addView(row,rp);
     }
-    private void cardShapes(boolean enabled){
+    private AlertDialog cardPicker;
+    private void openCardPicker(String team){
+        if(cardPicker!=null&&cardPicker.isShowing())return;
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);box.setPadding(dp(20),dp(16),dp(20),dp(12));
+        box.setBackground(bg(0xff101820,20));
+        TextView title=label("Add card · "+(team.equals("A")?"Home":"Away"),20,Color.WHITE,true);
+        title.setGravity(Gravity.CENTER);box.addView(title,-1,dp(36));
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(48));rp.topMargin=dp(5);
-        for(String team:new String[]{"A","B"}){
-            LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.HORIZONTAL);
-            for(String kind:new String[]{"GREEN","YELLOW","RED"}){
-                CardShapeButton card=new CardShapeButton(this,kind,team,()->quickIncident(kind,team),enabled);
-                group.addView(card,new LinearLayout.LayoutParams(0,-1,1));
-            }
-            LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(0,-1,1);
-            if(team.equals("B"))gp.leftMargin=dp(6);
-            row.addView(group,gp);
+        for(String kind:new String[]{"GREEN","YELLOW","RED"}){
+            CardShapeButton shape=new CardShapeButton(this,kind,team,()->{
+                if(cardPicker!=null)cardPicker.dismiss();quickIncident(kind,team);
+            },true,true);
+            row.addView(shape,new LinearLayout.LayoutParams(0,-1,1));
         }
-        body.addView(row,rp);
+        box.addView(row,-1,dp(74));
+        Button close=makeButton("×",()->{if(cardPicker!=null)cardPicker.dismiss();},true);
+        close.setContentDescription("Close add card");close.setBackground(bg(0xff1976d2,28));
+        close.setTextSize(25);
+        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(48),dp(48));cp.topMargin=dp(8);
+        box.addView(close,cp);
+        AlertDialog dialog=new AlertDialog.Builder(this).setView(box).create();cardPicker=dialog;
+        dialog.setOnDismissListener(d->{if(cardPicker==dialog)cardPicker=null;});dialog.show();
+        if(dialog.getWindow()!=null)dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
     }
     private void archivedMatches(){
         MatchArchive archive=new MatchArchive(new java.io.File(getFilesDir(),"match-archive"));
@@ -630,13 +642,7 @@ public final class MainActivity extends Activity {
         if(breakClock!=null&&m.canAdvance()){
             long left=m.breakRemaining();setText(breakClock,left>0?"Interval · "+format((left+999)/1000*1000):"Interval complete");
         }
-        CharSequence penalties=penaltyText(m);
-        if(penaltyClock!=null){
-            if(!penalties.toString().contentEquals(penaltyClock.getText())||!penaltyStyle.equals(penaltyClock.getTag())){
-                penaltyClock.setText(penalties);penaltyClock.setTag(penaltyStyle);
-            }
-            penaltyClock.setVisibility(penalties.length()==0?View.GONE:View.VISIBLE);
-        }
+        updatePenaltySides(m);
         Edit corner=m.activeCorner();
         if(cornerClock!=null&&corner!=null){
             long left=CornerDetails.remaining(corner.target,System.currentTimeMillis());
@@ -648,11 +654,11 @@ public final class MainActivity extends Activity {
         }
         updateHealthLine();
     }
-    private CharSequence penaltyText(MatchState m){
+    private CharSequence penaltyText(MatchState m,String team){
         android.text.SpannableStringBuilder b=new android.text.SpannableStringBuilder();
         StringBuilder style=new StringBuilder();long elapsed=m.elapsed();
         for(Edit e:m.incidents().values()){
-            if(!Arrays.asList("GREEN","YELLOW","RED").contains(e.kind))continue;
+            if(!e.team.equals(team)||!Arrays.asList("GREEN","YELLOW","RED").contains(e.kind))continue;
             long duration=IncidentDetails.penaltyMs(e.target);
             if(duration<=0)continue;
             long left=PenaltyDisplay.remaining(e.at,duration,elapsed);
@@ -670,6 +676,19 @@ public final class MainActivity extends Activity {
             }
         }
         penaltyStyle=style.toString();return b;
+    }
+    private void updatePenaltySide(Button button,MatchState m,String team){
+        if(button==null)return;
+        CharSequence penalties=penaltyText(m,team);
+        String heading=team.equals("A")?"HOME":"AWAY";
+        android.text.SpannableStringBuilder text=new android.text.SpannableStringBuilder(heading);
+        text.append(penalties.length()==0?" · —":"\n");if(penalties.length()>0)text.append(penalties);
+        if(!text.toString().contentEquals(button.getText())||!penaltyStyle.equals(button.getTag())){
+            button.setText(text);button.setTag(penaltyStyle);
+        }
+    }
+    private void updatePenaltySides(MatchState m){
+        updatePenaltySide(homePenalty,m,"A");updatePenaltySide(awayPenalty,m,"B");
     }
     private EditText number(String hint){
         EditText t=new EditText(this);t.setHint(hint);t.setSingleLine(true);
@@ -1022,9 +1041,18 @@ public final class MainActivity extends Activity {
                 button("Dismiss unrecorded tap",()->confirm("Dismiss tap?","This removes the saved unrecorded intent.",()->run(s->s.session.discardReview(),false)),true);
             }
             if(view.pending>0)body.addView(label(view.pending+" pending edit(s)",14,orange,true));
-            CharSequence penalties=penaltyText(m);
-            penaltyClock=label("",21,muted,false);penaltyClock.setText(penalties);penaltyClock.setTag(penaltyStyle);
-            penaltyClock.setVisibility(penalties.length()==0?View.GONE:View.VISIBLE);top.addView(penaltyClock);
+            LinearLayout penaltyRow=new LinearLayout(this);penaltyRow.setOrientation(LinearLayout.HORIZONTAL);
+            homePenalty=makeButton("",()->openCardPicker("A"),enabled);
+            awayPenalty=makeButton("",()->openCardPicker("B"),enabled);
+            homePenalty.setContentDescription("Add card · Home");awayPenalty.setContentDescription("Add card · Away");
+            for(Button side:new Button[]{homePenalty,awayPenalty}){
+                side.setTextColor(navy);side.setBackground(bg(0xffe1e9ed,10));side.setGravity(Gravity.CENTER);
+            }
+            homePenalty.setMinHeight(dp(56));awayPenalty.setMinHeight(dp(56));
+            penaltyRow.addView(homePenalty,new LinearLayout.LayoutParams(0,-1,1));
+            LinearLayout.LayoutParams awayParams=new LinearLayout.LayoutParams(0,-1,1);awayParams.leftMargin=dp(6);
+            penaltyRow.addView(awayPenalty,awayParams);top.addView(penaltyRow,-1,-2);
+            penaltyClock=homePenalty;updatePenaltySides(m);
             Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
             LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.HORIZONTAL);
             String clockLabel=m.clockButtonLabel();
@@ -1048,7 +1076,6 @@ public final class MainActivity extends Activity {
             gap(8);body.addView(label("Record event",19,navy,true));
             teamHeader();
             teamButtons("GOAL",team->quickIncident("GOAL",team),enabled);
-            cardShapes(enabled);
             if(showShortCorners())teamButtons("SHORT",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
             if(showSubs())teamButtons("Sub",this::substitution,enabled);
             gap(8);body.addView(label("Match log",18,navy,true));
