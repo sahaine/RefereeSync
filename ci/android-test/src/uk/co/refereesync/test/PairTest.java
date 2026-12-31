@@ -579,7 +579,7 @@ public class PairTest extends Instrumentation {
     badge("Slave, does not hold event edit control");noStartControls();status("stage","guest ready; bad credentials rejected");
     waitFor("host clock started",()->running());
     waitFor("host goal",()->score("A")==1);
-    click("Pause clock");waitFor("guest clock paused",()->!running());
+    click("Pause timer");waitFor("guest clock paused",()->!running());
     badge("Master, holds event edit control");
     click("GOAL · Away");waitFor("guest goal",()->score("B")==1);
     click("YELLOW · Away");waitFor("yellow confirmed",()->cards("YELLOW","B")==1&&pending()==0);

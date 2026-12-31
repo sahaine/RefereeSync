@@ -14,10 +14,38 @@ public final class MatchLogExport {
         return wall==0?"—":new SimpleDateFormat("HH:mm:ss",Locale.UK).format(new Date(wall));
     }
     private static String team(String team){return team.equals("A")?"Home":"Away";}
-    private static String details(MatchState.Edit e){
+    /** Classify against the recorded match clock, not device wall clocks. The
+     * 30-second window starts when the corner is marked taken. A goal, a new
+     * corner or a period change closes the previous window. */
+    public static String goalType(MatchState m,MatchState.Edit goal){
+        if(!goal.kind.equals("GOAL"))throw new IllegalArgumentException("Not a goal");
+        Map<String,MatchState.Edit> prior=new HashMap<>();
+        Set<String> removed=new HashSet<>();
+        int index=0;
+        for(;index<m.log.size();index++){
+            MatchState.Edit e=m.log.get(index);
+            if(e.id.equals(goal.id))break;
+            if(e.kind.equals("REMOVE"))removed.add(e.target);
+            else prior.put(e.id,e);
+        }
+        for(int i=index-1;i>=0;i--){
+            MatchState.Edit e=m.log.get(i);
+            if(removed.contains(e.id))continue;
+            if(e.kind.equals("GOAL")||e.kind.equals("PERIOD")||e.kind.equals("SHORT_CORNER"))break;
+            if(e.kind.equals("CORNER_END")){
+                MatchState.Edit award=prior.get(e.target);
+                long elapsed=goal.at-e.at;
+                if(award!=null&&award.kind.equals("SHORT_CORNER")&&!removed.contains(award.id)&&
+                   award.team.equals(goal.team)&&elapsed>=0&&elapsed<=30000)return "Short corner goal";
+                return "Field goal";
+            }
+        }
+        return "Field goal";
+    }
+    private static String details(MatchState m,MatchState.Edit e){
         if(e.kind.equals("SHORT_CORNER"))
             return team(e.team)+" Short corner "+(!e.target.isEmpty()&&CornerDetails.duration(e.target)==0?"re-awarded":"awarded");
-        String text=team(e.team)+" "+e.kind;
+        String text=team(e.team)+" "+(e.kind.equals("GOAL")?goalType(m,e):e.kind);
         if(!e.target.isEmpty()){
             text+=IncidentDetails.display(e.kind,e.target);
             long duration=IncidentDetails.penaltyMs(e.target);
@@ -66,13 +94,13 @@ public final class MatchLogExport {
             else if(e.kind.equals("PERIOD"))action="Period "+e.target+" started";
             else if(e.kind.equals("REMOVE")){
                 MatchState.Edit original=known.get(e.target);
-                action="Removed "+(original==null?"event":details(original));
+                action="Removed "+(original==null?"event":details(m,original));
             }else if(e.kind.equals("CORNER_END")){
                 action=team(e.team)+" Short corner taken";
             }else {
                 MatchState.Edit display=annotations.containsKey(e.id)?
                     new MatchState.Edit(e.id,e.kind,e.team,annotations.get(e.id),e.at,e.wallAt):e;
-                known.put(e.id,display);action=details(display);
+                known.put(e.id,display);action=details(m,display);
             }
             entries.add(entry(m,e.wallAt,e.at,action));
         }

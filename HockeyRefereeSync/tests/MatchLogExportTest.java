@@ -13,7 +13,7 @@ public final class MatchLogExportTest {
   m.recordClock(1,0,true);m.recordClock(2,10000,false);m.recordClock(3,10000,true,65000);
   String out=MatchLogExport.text(m,"Sync pending",1);
   for(String expected:new String[]{"Home 1 : 0 Away","pending changes: 1","Clock resumed · paused for 01:05",
-      "Home GOAL · #9","Away YELLOW · #12 · penalty 05:00",
+      "Home Field goal · #9","Away YELLOW · #12 · penalty 05:00",
       "SUB · #12 off, #15 on","Removed Away YELLOW"})check(out.contains(expected),expected);
   check(!out.contains(goal)&&!out.contains(card)&&!out.contains(m.session),"no internal IDs");
   check(!out.contains("Player details updated for"),"no redundant annotation row");

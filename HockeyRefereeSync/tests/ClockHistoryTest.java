@@ -9,7 +9,7 @@ public final class ClockHistoryTest {
   h.connected();c.connected();pump(h,c,hc,ch);
   check(h.state.clockButtonLabel().equals("Start clock"),"initial label");
   h.toggleClock();pump(h,c,hc,ch);
-  check(h.state.clockButtonLabel().equals("Pause clock")&&c.state.clockButtonLabel().equals("Pause clock"),"running label");
+  check(h.state.clockButtonLabel().equals("Pause timer")&&c.state.clockButtonLabel().equals("Pause timer"),"running label");
   time[0]+=5000;c.toggleClock();pump(h,c,hc,ch);
   check(h.state.clockButtonLabel().equals("Resume clock")&&c.state.clockButtonLabel().equals("Resume clock"),"paused label");
   time[0]+=2000;c.toggleClock();pump(h,c,hc,ch);

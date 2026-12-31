@@ -117,7 +117,7 @@ public final class MatchState {
     public boolean canAdvance(){return !running&&elapsed()>=periodEnd()&&period()<format()[0];}
     public boolean atPeriodEnd(){return elapsed()>=periodEnd();}
     public String clockButtonLabel(){
-        if(running)return "Pause clock";
+        if(running)return "Pause timer";
         long start=(long)(period()-1)*format()[1]*60000L;
         for(int i=clockEvents.size()-1;i>=0;i--){
             ClockEvent e=clockEvents.get(i);
