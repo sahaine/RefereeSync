@@ -330,15 +330,18 @@ public class PairTest extends Instrumentation {
     waitFor("physical guide visible",()->{
      AtomicBoolean shown=new AtomicBoolean();
      runOnMainSync(()->{try{
-      Object dialog=get(activity,"fieldDialog");
-      shown.set(dialog instanceof android.app.AlertDialog&&((android.app.AlertDialog)dialog).isShowing());
+      View root=activity.getWindow().getDecorView();
+      Button start=button(root,"Start match"),next=button(root,"Confirm & next");
+      shown.set(Boolean.TRUE.equals(get(activity,"fieldOpen"))&&activity.hasWindowFocus()&&
+        start!=null&&start.isEnabled()&&next!=null&&!next.isEnabled());
      }catch(Exception ignored){}});
      return shown.get();
     });
     Object pass=engine(s->{Object sample=call(s,"fieldSample",new Class[]{});
       return call(get(s,"fieldRun"),"canPass",new Class[]{sample.getClass()},sample);});
     if(Boolean.TRUE.equals(pass))throw new Exception("Unlinked guide incorrectly passed");
-    runOnMainSync(()->{try{((android.app.AlertDialog)get(activity,"fieldDialog")).dismiss();}catch(Exception ignored){}});
+    click("Advanced connection options");
+    click("Hide physical guide");
     result.putString("result","PASS field");finish(Activity.RESULT_OK,result);return;
    }
    boolean nearHost="nearhost".equals(role),nearGuest="nearguest".equals(role);

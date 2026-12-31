@@ -86,6 +86,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onStart(){
         super.onStart();uiStarted=true;bindService(new Intent(this,MatchService.class),binding,BIND_AUTO_CREATE);ui.post(tick);
+        if(fieldOpen)startFieldPoll();
     }
     @Override protected void onStop(){
         uiStarted=false;
@@ -95,7 +96,7 @@ public final class MainActivity extends Activity {
         }
         if(service!=null)service.observe(null);
         if(pairingDialog!=null){pairingDialog.dismiss();pairingDialog=null;}shownConfirmation="";
-        if(fieldDialog!=null){fieldDialog.dismiss();fieldDialog=null;}if(fieldPoll!=null)ui.removeCallbacks(fieldPoll);
+        if(fieldPoll!=null)ui.removeCallbacks(fieldPoll);
         unbindService(binding);service=null;ui.removeCallbacks(tick);super.onStop();
     }
     private void run(Consumer<MatchService> action,boolean start){
@@ -301,61 +302,73 @@ public final class MainActivity extends Activity {
         if(wifi) {if(fresh&&view!=null&&view.state!=null)confirm("Start a new match?","This replaces the local match.",r);else r.run();}
         else bluetooth(()->{if(fresh&&view!=null&&view.state!=null)confirm("Start a new match?","This replaces the local match.",r);else r.run();});
     }
-    private AlertDialog fieldDialog;
+    // Inline guide: never place a modal window over the match controls.
+    private boolean fieldOpen=false;
+    private FieldRun.View fieldState;
     private Runnable fieldPoll;
+    private TextView fieldDescription;
+    private Button fieldNext,fieldSkip;
+    private View fieldAnchor;
     private void fieldReport(boolean copy){
         if(service==null){alert("Match service is not ready.");return;}
         service.fieldReport(report->LogViewer.fieldReport(this,report,copy));
     }
     private void openField(boolean restart){
-        run(s->s.fieldView(true,restart,this::showField),true);
+        run(s->s.fieldView(true,restart,v->{
+            if(isFinishing()||isDestroyed())return;
+            fieldOpen=true;fieldState=v;render();startFieldPoll();
+            View anchor=fieldAnchor;
+            if(anchor!=null)anchor.post(()->scroll.scrollTo(0,anchor.getTop()));
+        }),true);
     }
     private String fieldText(FieldRun.View v){
         String progress=v.step>=FieldRun.TITLES.length?"Complete":
             "Step "+(v.step+1)+" of "+FieldRun.TITLES.length;
         return progress+" · "+v.title+"\n\n"+v.instructions+"\n\n"+v.status+
             (v.step>=0&&v.step<FieldRun.TITLES.length?
-                "\n"+(v.pass?"Evidence observed. Confirm only after checking both phones.":
-                "Waiting for evidence. Close this guide to operate the match or Quick Settings, then reopen it."):"");
+                "\n"+(v.pass?"Evidence observed. Confirm after checking both phones.":
+                "Waiting for evidence. You can use the match controls while this guide is open."):"");
     }
-    private void showField(FieldRun.View first){
-        if(isFinishing()||isDestroyed())return;
-        if(fieldDialog!=null&&fieldDialog.isShowing())fieldDialog.dismiss();
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("Physical test guide")
-            .setMessage(fieldText(first)).setPositiveButton("Confirm & next",null)
-            .setNegativeButton("Close",null).setNeutralButton("Skip",null).create();
-        fieldDialog=d;
-        Consumer<FieldRun.View> update=v->{
-            if(fieldDialog!=d||!d.isShowing())return;
-            d.setMessage(fieldText(v));
-            boolean done=v.step>=FieldRun.TITLES.length;
-            Button next=d.getButton(AlertDialog.BUTTON_POSITIVE),other=d.getButton(AlertDialog.BUTTON_NEUTRAL);
-            next.setText(done?"Share report":"Confirm & next");next.setEnabled(done||v.pass);
-            next.setOnClickListener(w->{
-                if(done){fieldReport(false);return;}
-                if(service!=null)service.fieldAdvance(false,x->{if(fieldDialog==d&&d.isShowing())showFieldUpdate(d,x);});
-            });
-            other.setText(done?"Restart":"Not verified");
-            other.setOnClickListener(w->{
-                if(done){d.dismiss();confirm("Restart physical tests?","This replaces the previous test report.",()->openField(true));}
-                else if(service!=null)service.fieldAdvance(true,x->{if(fieldDialog==d&&d.isShowing())showFieldUpdate(d,x);});
-            });
-        };
-        fieldUpdate=update;
-        d.setOnShowListener(x->{update.accept(first);if(fieldPoll!=null)ui.removeCallbacks(fieldPoll);
-            fieldPoll=new Runnable(){public void run(){
-                if(fieldDialog!=d||!d.isShowing())return;
-                if(service!=null)service.fieldView(false,false,update);
-                ui.postDelayed(this,1000);
-            }};ui.postDelayed(fieldPoll,1000);
-        });
-        d.setOnDismissListener(x->{if(fieldPoll!=null)ui.removeCallbacks(fieldPoll);
-            if(fieldDialog==d){fieldDialog=null;fieldUpdate=null;}});
-        d.show();
+    private void updateFieldPanel(FieldRun.View v){
+        if(!fieldOpen)return;
+        fieldState=v;
+        setText(fieldDescription,fieldText(v));
+        boolean done=v.step>=FieldRun.TITLES.length;
+        if(fieldNext!=null){setText(fieldNext,done?"Share report":"Confirm & next");fieldNext.setEnabled(done||v.pass);}
+        if(fieldSkip!=null)setText(fieldSkip,done?"Restart":"Not verified");
     }
-    private Consumer<FieldRun.View> fieldUpdate;
-    private void showFieldUpdate(AlertDialog d,FieldRun.View v){
-        if(fieldDialog==d&&fieldUpdate!=null)fieldUpdate.accept(v);
+    private void startFieldPoll(){
+        if(fieldPoll!=null)ui.removeCallbacks(fieldPoll);
+        fieldPoll=new Runnable(){public void run(){
+            if(!fieldOpen||!uiStarted)return;
+            if(service!=null)service.fieldView(false,false,MainActivity.this::updateFieldPanel);
+            ui.postDelayed(this,1000);
+        }};
+        ui.post(fieldPoll);
+    }
+    private void closeField(){
+        fieldOpen=false;if(fieldPoll!=null)ui.removeCallbacks(fieldPoll);
+        fieldAnchor=null;fieldDescription=null;fieldNext=fieldSkip=null;render();
+    }
+    private void fieldPanel(){
+        fieldAnchor=label("Physical test guide",19,navy,true);body.addView(fieldAnchor);
+        fieldDescription=label("",14,muted,false);body.addView(fieldDescription);
+        fieldNext=makeButton("Confirm & next",()->{
+            if(fieldState==null||service==null)return;
+            if(fieldState.step>=FieldRun.TITLES.length){fieldReport(false);return;}
+            service.fieldAdvance(false,this::updateFieldPanel);
+        },false);
+        fieldSkip=makeButton("Not verified",()->{
+            if(fieldState==null||service==null)return;
+            if(fieldState.step>=FieldRun.TITLES.length){
+                confirm("Restart physical tests?","This replaces the previous test report.",()->openField(true));
+            }else service.fieldAdvance(true,this::updateFieldPanel);
+        },true);
+        for(Button b:new Button[]{fieldNext,fieldSkip}){
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(5);body.addView(b,p);
+        }
+        button("Hide physical guide",this::closeField,true);
+        if(fieldState!=null)updateFieldPanel(fieldState);
     }
     private void scenarios(){
         if(testsRunning)return;testsRunning=true;render();
@@ -633,10 +646,13 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 3.5",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 3.6",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
+        if(fieldOpen)button("Go to physical guide",()->{
+            if(fieldAnchor!=null)scroll.post(()->scroll.scrollTo(0,fieldAnchor.getTop()));
+        },true);
         linkLine=label(linkText(),14,muted,false);body.addView(linkLine);
         body.addView(new ConnectionBadge(this,view.connectionRoute));
         if(view.connected&&!view.ready)body.addView(label("Link syncing…",14,muted,false));
@@ -735,7 +751,8 @@ public final class MainActivity extends Activity {
         button("Simulate connection drop",()->new AlertDialog.Builder(this).setTitle("Drop duration")
           .setItems(new String[]{"5 seconds","15 seconds","30 seconds"},(d,i)->run(s->s.simulate(new int[]{5,15,30}[i]),false)).show(),view.connected&&view.ready);
         button("Transfer metrics",()->{if(service!=null)service.metrics(this::alert);},true);
-        button("Run tests: physical guide",()->openField(false),true);
+        if(fieldOpen)fieldPanel();
+        else button("Run tests: physical guide",()->openField(false),true);
         button("Share physical test report",()->fieldReport(false),true);
         button("Copy physical test report",()->fieldReport(true),true);
         button("Run automated scenarios",this::scenarios,!testsRunning);
