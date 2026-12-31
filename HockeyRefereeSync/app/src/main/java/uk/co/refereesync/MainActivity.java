@@ -141,7 +141,6 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onStop(){
         visible=false;uiStarted=false;
-        if(cardPicker!=null)cardPicker.dismiss();
         if(scorerDialog!=null){
             if(scorerActive!=null&&!scorerActive[1].equals("GOAL"))pendingPrompts.put(scorerActive[0],scorerActive);
             scorerDialog.dismiss();
