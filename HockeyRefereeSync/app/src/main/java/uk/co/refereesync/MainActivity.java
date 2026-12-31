@@ -609,7 +609,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 3.0",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 3.1",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -629,13 +629,14 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,-2,1);hp.leftMargin=dp(8);
             roleRow.addView(healthLine,hp);
             body.addView(roleRow);
+            peerLine=label(peerText(),14,muted,false);body.addView(peerLine);
             gap(10);body.addView(label("HOME                      AWAY",12,muted,true));
             body.addView(label(m.score("A")+"       :       "+m.score("B"),38,navy,true));
             periodClock=label(periodText(m)+" · remaining",17,navy,true);body.addView(periodClock);
             clock=label("",44,navy,true);body.addView(clock);
             totalClock=label("",13,muted,false);body.addView(totalClock);
+            penaltyClock=label(penaltyText(m),14,muted,false);body.addView(penaltyClock);
             if(m.canAdvance()){breakClock=label("",30,orange,true);body.addView(breakClock);}
-            peerLine=label(peerText(),14,muted,false);body.addView(peerLine);
             if(!view.review.isEmpty()){
                 body.addView(label("Not recorded: "+view.review,16,orange,true));
                 button("Retry reviewed tap",()->confirm("Retry this tap?","Confirm it was not already recorded on the other phone.",()->run(s->s.session.retryReview(),false)),!view.frozen);
@@ -654,7 +655,6 @@ public final class MainActivity extends Activity {
                 teamButtons(kind,team->quickIncident(kind,team),enabled);
             teamButtons("Short corner",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
             teamButtons("Sub",this::substitution,enabled);
-            penaltyClock=label(penaltyText(m),14,muted,false);body.addView(penaltyClock);
             gap(8);body.addView(label("Match log",18,navy,true));
             localTime=label("",14,muted,false);body.addView(localTime);
             button("Share match log",this::shareMatchLog,true);
