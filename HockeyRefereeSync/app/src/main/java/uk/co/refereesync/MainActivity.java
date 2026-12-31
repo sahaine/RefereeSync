@@ -886,16 +886,30 @@ public final class MainActivity extends Activity {
         }
         action.run();
     }
-    private void endMatchButton(){
-        if(view.connected&&view.ready&&view.editable){
-            button("End shared match",()->withCompleteCards(()->confirm("End sharing?",
-                "This phone will end its local match. The other phone will continue independently with its current match.",
-                ()->run(s->s.session.requestSharedEnd(),false))),view.canEndShared);
-        }else{
-            button("End on this phone",()->withCompleteCards(()->confirm("End local match?",
-                "This disconnects this phone and clears its local match and any pending edits. The other phone keeps its copy.",
-                ()->run(MatchService::newJoin,false))),true);
-        }
+    private void matchExitControls(){
+        boolean shared=view.connected&&view.ready&&view.editable;
+        Runnable end=shared?()->withCompleteCards(()->confirm("End sharing?",
+            "This phone will end its local match. The other phone will continue independently with its current match.",
+            ()->run(s->s.session.requestSharedEnd(),false))):
+            ()->withCompleteCards(()->confirm("End local match?",
+            "This disconnects this phone and clears its local match and any pending edits. The other phone keeps its copy.",
+            ()->run(MatchService::newJoin,false)));
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        MatchControlButton stop=new MatchControlButton(this,MatchControlButton.Icon.END,
+            shared?"End shared match":"End on this phone",end,!shared||view.canEndShared);
+        if(requireDoubleTap())armDoubleTap(stop);
+        row.addView(stop,new LinearLayout.LayoutParams(0,-1,1));
+        if(!view.independent){
+            MatchControlButton independent=new MatchControlButton(this,MatchControlButton.Icon.INDEPENDENT,
+                "Work independently",()->confirm("Work independently?",
+                "Disconnect and keep this match and all recorded events on this phone. Further changes will not sync.",
+                ()->run(MatchService::independent,false)),view.canIndependent);
+            if(requireDoubleTap())armDoubleTap(independent);
+            LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(0,-1,1);ip.leftMargin=dp(6);
+            row.addView(independent,ip);
+        }else row.addView(new View(this),new LinearLayout.LayoutParams(0,-1,1));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(5);
+        body.addView(row,p);
     }
     private boolean showSubs(){return getSharedPreferences("ui",MODE_PRIVATE).getBoolean("showSubs",false);}
     private boolean showShortCorners(){return getSharedPreferences("ui",MODE_PRIVATE).getBoolean("showShortCorners",true);}
@@ -1099,11 +1113,7 @@ public final class MainActivity extends Activity {
             for(MatchLogExport.Entry e:entries)timelineRow(MatchLogExport.clockTime(e.wall),
                 MatchLogExport.time(e.match),e.action,false);
             button("Share match log",this::shareMatchLog,true);
-            endMatchButton();
-            if(!view.independent)
-                button("Work independently",()->confirm("Work independently?",
-                    "Disconnect and keep this match and all recorded events on this phone. Further changes will not sync.",
-                    ()->run(MatchService::independent,false)),view.canIndependent);
+            matchExitControls();
         }
         gap(12);if(view.state==null)body.addView(label("Link operators",19,navy,true));
         if(view.state==null){
