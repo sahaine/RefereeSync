@@ -95,6 +95,8 @@ public final class PacketCodec {
         id(o,m.session);o.writeByte(m.owner.equals("H")?0:1);num(o,m.epoch);num(o,m.revision);
         num(o,m.elapsed());o.writeBoolean(m.running);num(o,m.log.size());
         for(Edit e:m.log)edit(o,e);
+        num(o,m.clockEventsDropped);num(o,m.clockEvents.size());
+        for(MatchState.ClockEvent e:m.clockEvents){num(o,e.revision);num(o,e.at);o.writeBoolean(e.running);}
     }
     private static String state(DataInputStream i)throws IOException{
         MatchState m=new MatchState(ZERO);m.session=id(i);
@@ -103,6 +105,10 @@ public final class PacketCodec {
         if(m.session.isEmpty()||m.epoch<1||m.baseMs>86400000L)throw new IOException("State");
         m.running=i.readBoolean();long n=num(i);if(n>MatchState.MAX_EDITS)throw new IOException("State size");
         try{for(int k=0;k<n;k++)m.apply(edit(i));}catch(RuntimeException ex){throw new IOException("State edits",ex);}
+        m.clockEventsDropped=num(i);long clocks=num(i);
+        if(clocks>MatchState.MAX_CLOCK_EVENTS)throw new IOException("Clock history size");
+        try{for(int k=0;k<clocks;k++)m.recordClock(num(i),num(i),i.readBoolean());}
+        catch(RuntimeException ex){throw new IOException("Clock history",ex);}
         return m.encode();
     }
     private static long positive(String s)throws IOException{

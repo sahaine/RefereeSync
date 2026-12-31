@@ -407,6 +407,15 @@ public final class MainActivity extends Activity {
             Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
             button("Undo last incident",()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null);
             gap(8);body.addView(label("Match log",18,navy,true));
+            if(!m.clockEvents.isEmpty()){
+                body.addView(label("Clock history",14,muted,true));
+                for(int i=m.clockEvents.size()-1;i>=0;i--){
+                    MatchState.ClockEvent e=m.clockEvents.get(i);
+                    String action=e.running?(i==0&&m.clockEventsDropped==0?"Clock started":"Clock resumed"):"Clock paused";
+                    body.addView(label(format(e.at)+" · "+action,14,navy,false));
+                }
+                if(m.clockEventsDropped>0)body.addView(label(m.clockEventsDropped+" older clock entries omitted",12,muted,false));
+            }
             ArrayList<Edit> list=new ArrayList<>(m.incidents().values());Collections.reverse(list);
             for(Edit e:list)body.addView(label(format(e.at)+" · "+e.team+" · "+e.kind,14,navy,false));
         }
@@ -460,3 +469,4 @@ public final class MainActivity extends Activity {
         if(old>0)scroll.post(()->scroll.scrollTo(0,old));
     }
 }
+

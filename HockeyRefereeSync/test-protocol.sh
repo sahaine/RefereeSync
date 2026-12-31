@@ -41,3 +41,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/p
 java -cp build/protocol-test uk.co.refereesync.ConnectionRouteTest
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/GuestClockTest.java
 java -cp build/protocol-test GuestClockTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/ClockHistoryTest.java
+java -cp build/protocol-test ClockHistoryTest

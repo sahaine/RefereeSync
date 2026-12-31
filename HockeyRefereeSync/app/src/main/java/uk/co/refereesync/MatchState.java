@@ -5,7 +5,41 @@ import java.util.function.LongSupplier;
 
 /** Match data is an idempotent command log. Clock control belongs to the host. */
 public final class MatchState {
-    public static final int MAX_EDITS=120;
+    public static final int MAX_EDITS=120, MAX_CLOCK_EVENTS=256;
+    public static final class ClockEvent {
+        public final long revision,at; public final boolean running;
+        ClockEvent(long revision,long at,boolean running){
+            if(revision<0||at<0||at>86400000L)throw new IllegalArgumentException("Clock event");
+            this.revision=revision;this.at=at;this.running=running;
+        }
+    }
+    public final ArrayList<ClockEvent> clockEvents=new ArrayList<>();
+    public long clockEventsDropped=0;
+    public void recordClock(long revision,long at,boolean running){
+        if(!clockEvents.isEmpty()&&clockEvents.get(clockEvents.size()-1).revision>=revision)
+            throw new IllegalArgumentException("Clock event order");
+        if(clockEvents.size()==MAX_CLOCK_EVENTS){clockEvents.remove(0);clockEventsDropped++;}
+        clockEvents.add(new ClockEvent(revision,at,running));
+    }
+    private String clockHistory(){
+        String[] fields=new String[1+clockEvents.size()];
+        fields[0]=Long.toString(clockEventsDropped);
+        for(int i=0;i<clockEvents.size();i++){
+            ClockEvent e=clockEvents.get(i);
+            fields[i+1]=Wire.pack(Long.toString(e.revision),Long.toString(e.at),Boolean.toString(e.running));
+        }
+        return Wire.pack(fields);
+    }
+    private void restoreClockHistory(String raw){
+        String[] fields=Wire.unpack(raw);
+        if(fields.length<1||fields.length>MAX_CLOCK_EVENTS+1)throw new IllegalArgumentException("Clock history");
+        clockEventsDropped=Long.parseLong(fields[0]);if(clockEventsDropped<0)throw new IllegalArgumentException("Clock count");
+        for(int i=1;i<fields.length;i++){
+            String[] f=Wire.unpack(fields[i]);
+            if(f.length!=3||!(f[2].equals("true")||f[2].equals("false")))throw new IllegalArgumentException("Clock event");
+            recordClock(Long.parseLong(f[0]),Long.parseLong(f[1]),Boolean.parseBoolean(f[2]));
+        }
+    }
     public static final class Edit {
         public final String id, kind, team, target;
         public final long at;
@@ -58,23 +92,25 @@ public final class MatchState {
     }
     public int score(String team){int n=0;for(Edit e:incidents().values())if(e.kind.equals("GOAL")&&e.team.equals(team))n++;return n;}
     public String encode(){
-        String[] f=new String[7+log.size()];
+        String[] f=new String[8+log.size()];
         f[0]=session;f[1]=owner;f[2]=Long.toString(epoch);f[3]=Long.toString(elapsed());
         f[4]=Boolean.toString(running);f[5]=Integer.toString(log.size());
         for(int i=0;i<log.size();i++)f[6+i]=log.get(i).encode();
         f[6+log.size()]=Long.toString(revision);
+        f[7+log.size()]=clockHistory();
         return Wire.pack(f);
     }
     public static MatchState decode(String s,LongSupplier now){
         String[] f=Wire.unpack(s);
         if(f.length<6)throw new IllegalArgumentException("State");
-        int n=Integer.parseInt(f[5]);if(n<0||n>MAX_EDITS||(f.length!=6+n&&f.length!=7+n))throw new IllegalArgumentException("State size");
+        int n=Integer.parseInt(f[5]);if(n<0||n>MAX_EDITS||(f.length!=6+n&&f.length!=7+n&&f.length!=8+n))throw new IllegalArgumentException("State size");
         if(f[0].isEmpty()||f[0].length()>80||!("H".equals(f[1])||"C".equals(f[1])))throw new IllegalArgumentException("State identity");
         MatchState m=new MatchState(now,f[0]);m.owner=f[1];m.epoch=Long.parseLong(f[2]);m.baseMs=Long.parseLong(f[3]);
         if(m.epoch<1||m.baseMs<0||m.baseMs>86400000L)throw new IllegalArgumentException("State values");
         m.running=Boolean.parseBoolean(f[4]);m.anchorMs=now.getAsLong();
         for(int i=0;i<n;i++)m.apply(Edit.decode(f[6+i]));
-        if(f.length==7+n){m.revision=Long.parseLong(f[6+n]);if(m.revision<0)throw new IllegalArgumentException("Revision");}
+        if(f.length>=7+n){m.revision=Long.parseLong(f[6+n]);if(m.revision<0)throw new IllegalArgumentException("Revision");}
+        if(f.length==8+n)m.restoreClockHistory(f[7+n]);
         return m;
     }
     public MatchState copy(LongSupplier clock){return decode(encode(),clock);}

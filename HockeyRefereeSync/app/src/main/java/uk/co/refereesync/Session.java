@@ -259,7 +259,7 @@ public final class Session {
     }
     private void setClock(boolean running){
         if(state.running==running)return;
-        state.toggleClock();state.revision++;notice=state.running?"Clock started":"Clock paused";log("CLOCK_TOGGLED");persist.run();
+        state.toggleClock();state.revision++;state.recordClock(state.revision,state.elapsed(),state.running);notice=state.running?"Clock started":"Clock paused";log("CLOCK_TOGGLED");persist.run();
         if(ready)emit("DELTA",state.session,Long.toString(state.epoch),Long.toString(state.revision),"C",
             Wire.pack(Long.toString(state.elapsed()),Boolean.toString(state.running)));
     }
@@ -480,6 +480,7 @@ public final class Session {
                 String[] clock=Wire.unpack(f[5]);if(clock.length!=2)throw new IllegalArgumentException("Clock delta");
                 long ms=Long.parseLong(clock[0]);if(ms<0||ms>86400000L)throw new IllegalArgumentException("Clock");
                 state.baseMs=ms;state.anchorMs=now.getAsLong();state.running=Boolean.parseBoolean(clock[1]);
+                state.recordClock(rev,ms,state.running);
             }else throw new IllegalArgumentException("Delta kind");
             state.revision=rev;notice=journal.isEmpty()?"Synced":"Sync pending";reconcileReview();
             log("DELTA_APPLIED kind="+f[4]);persist.run();acknowledge();return;
