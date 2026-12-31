@@ -40,7 +40,30 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private boolean wantWifiDetails=false,testsRunning=false,advanced=false;
     // Lab diagnostics remain in source, hidden from operators.
-    private boolean showDiagnostics=false;
+    private boolean showDiagnostics=false,optionsOpen=false;
+    private int playerPromptSeconds(){return getSharedPreferences("ui",MODE_PRIVATE)
+        .getInt("playerPromptSeconds",PlayerPromptPolicy.DEFAULT);}
+    private AlertDialog playerOptionsDialog;
+    private void configurePlayerPrompt(){
+        EditText input=new EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+        input.setTag("player-prompt-timeout");
+        input.setText(Integer.toString(playerPromptSeconds()));input.setSelectAllOnFocus(true);
+        LinearLayout box=form();box.addView(label("Seconds: 0 keeps open, -1 disables",14,muted,false));box.addView(input);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Player details timeout").setView(box)
+            .setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
+        playerOptionsDialog=d;d.setOnDismissListener(x->playerOptionsDialog=null);
+        d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{
+            try{int seconds=PlayerPromptPolicy.validate(Integer.parseInt(input.getText().toString().trim()));
+                getSharedPreferences("ui",MODE_PRIVATE).edit().putInt("playerPromptSeconds",seconds).apply();
+                if(seconds==-1){
+                    pendingCards.clear();pendingPrompts.clear();submittedCards.clear();savePendingCards();
+                    if(scorerDialog!=null)scorerDialog.dismiss();
+                }
+                d.dismiss();render();
+            }catch(RuntimeException e){input.setError("Enter -1 to 3600");}
+        }));d.show();
+    }
     private Runnable afterPermission,nearbyAction;
     private boolean nearbyHost;
     private static final int NEARBY_PERMISSION=31,DISCOVERABLE=32,ENABLE_NEARBY=33,LOCATION_PERMISSION=34;
@@ -634,11 +657,11 @@ public final class MainActivity extends Activity {
         String id=UUID.randomUUID().toString();
         // Goals must never be toggled or blocked by a modal scorer prompt.
         // Every tap gets a fresh ID; only Undo last event can remove a goal.
-        if(!kind.equals("GOAL")){
-            pendingPrompts.put(id,new String[]{id,kind,team});
-            pendingCards.add(id);savePendingCards();
-        }
-        run(s->s.session.editWithId(kind,team,"",id),false);
+        boolean prompt=!kind.equals("GOAL")&&PlayerPromptPolicy.enabled(playerPromptSeconds());
+        if(prompt){pendingPrompts.put(id,new String[]{id,kind,team});pendingCards.add(id);savePendingCards();}
+        long duration=PlayerPromptPolicy.defaultPenalty(kind);
+        String target=duration>0?IncidentDetails.player("",duration):"";
+        run(s->s.session.editWithId(kind,team,target,id),false);
     }
     private void addGoalScorer(){
         if(view==null||view.state==null)return;
@@ -648,12 +671,13 @@ public final class MainActivity extends Activity {
         if(goal!=null&&scorerDialog==null)openScorer(new String[]{goal.id,"GOAL",goal.team});
     }
     private void showPendingScorer(){
-        if(!uiStarted||view==null||view.state==null||scorerDialog!=null||isFinishing())return;
+        if(!uiStarted||view==null||view.state==null||scorerDialog!=null||isFinishing()||
+           !PlayerPromptPolicy.enabled(playerPromptSeconds()))return;
         Map<String,Edit> incidents=view.state.incidents();
         boolean changed=false;
         for(Iterator<String> it=pendingCards.iterator();it.hasNext();){
             String id=it.next();Edit e=incidents.get(id);
-            if(view.state.contains(id)&&(e==null||!e.target.isEmpty())){
+            if(view.state.contains(id)&&(e==null||IncidentDetails.hasPlayer(e.target))){
                 it.remove();submittedCards.remove(id);pendingPrompts.remove(id);changed=true;
             }else if(e!=null&&!submittedCards.contains(id)){
                 pendingPrompts.putIfAbsent(id,new String[]{id,e.kind,e.team});
@@ -664,15 +688,12 @@ public final class MainActivity extends Activity {
             Map.Entry<String,String[]> entry=it.next();Edit e=incidents.get(entry.getKey());
             if(e==null)continue;
             String[] data=entry.getValue();it.remove();
-            if(!e.target.isEmpty())continue;
+            if(IncidentDetails.hasPlayer(e.target))continue;
             openScorer(data);return;
         }
     }
     private void markCardSubmitted(String id){
-        submittedCards.add(id);
-        // If the edit could not be confirmed, ask again rather than silently
-        // abandoning the required card details.
-        ui.postDelayed(()->{submittedCards.remove(id);showPendingScorer();},20000);
+        pendingCards.remove(id);submittedCards.remove(id);savePendingCards();
     }
     private void openScorer(String[] data){
         String id=data[0],kind=data[1],team=data[2];boolean card=!kind.equals("GOAL");
@@ -687,33 +708,36 @@ public final class MainActivity extends Activity {
         }
         AlertDialog d=new AlertDialog.Builder(this)
             .setTitle((card?kind+" card":"Goal scorer")+" · "+(team.equals("A")?"Home":"Away"))
-            .setMessage(card?"Enter the player to complete the card record.":"Optional player number. Closes after 5 seconds.")
-            .setView(box).setCancelable(!card)
-            .setPositiveButton("Save",null)
-            .setNegativeButton(card?"Undo card":"Skip",null).create();
+            .setMessage("Player number is optional.")
+            .setView(box).setCancelable(true)
+            .setPositiveButton("Save",null).setNegativeButton("Skip",null).create();
         scorerDialog=d;scorerActive=data;
         Runnable save=()->{
             try{
                 long ms=timed?Math.multiplyExact(Long.parseLong(duration.getText().toString()),1000L):0;
                 if(timed&&ms<=0){duration.setError("Enter a duration greater than zero");return;}
-                String target=IncidentDetails.annotation(id,player.getText().toString(),ms);
+                String number=player.getText().toString().trim();
+                String target=IncidentDetails.annotation(id,number,ms);
                 if(card)markCardSubmitted(id);
                 run(s->s.session.edit("ANNOTATE",team,target),false);d.dismiss();
             }catch(RuntimeException ex){player.setError("Enter a valid player number and duration");}
         };
+        Runnable skip=()->{
+            if(card){pendingCards.remove(id);submittedCards.remove(id);savePendingCards();}
+            d.dismiss(); // Skipping never removes the recorded card or goal.
+        };
         Runnable expiry=()->{
             if(!d.isShowing())return;
-            if(!player.getText().toString().isEmpty())save.run();
-            if(d.isShowing())d.dismiss();
+            if(!player.getText().toString().trim().isEmpty()||timed)save.run();
+            if(d.isShowing())skip.run();
         };
         d.setOnShowListener(x->{
             d.getButton(-1).setOnClickListener(v->save.run());
-            d.getButton(-2).setOnClickListener(v->{
-                if(card){markCardSubmitted(id);run(s->s.session.edit("REMOVE",team,id),false);}
-                d.dismiss();
-            });
-            if(!card)ui.postDelayed(expiry,5000);
+            d.getButton(-2).setOnClickListener(v->skip.run());
+            long delay=PlayerPromptPolicy.timeoutMs(playerPromptSeconds());
+            if(delay>0)ui.postDelayed(expiry,delay);
         });
+        d.setOnCancelListener(x->{if(card){pendingCards.remove(id);savePendingCards();}});
         d.setOnDismissListener(x->{
             ui.removeCallbacks(expiry);scorerDialog=null;scorerActive=null;scorerNumber=null;
             if(uiStarted)ui.post(this::showPendingScorer);
@@ -881,7 +905,7 @@ public final class MainActivity extends Activity {
                 MatchLogExport.time(e.match),"P"+e.period+" "+MatchLogExport.time(e.periodTime),e.action,false);
             boolean unassignedGoal=false;
             for(Edit e:m.incidents().values())if(e.kind.equals("GOAL")&&e.target.isEmpty())unassignedGoal=true;
-            if(unassignedGoal&&enabled)button("Add goal scorer",this::addGoalScorer,true);
+            if(unassignedGoal&&enabled&&PlayerPromptPolicy.enabled(playerPromptSeconds()))button("Add goal scorer",this::addGoalScorer,true);
             button("Share match log",this::shareMatchLog,true);
         }
         gap(12);if(view.state==null)body.addView(label("Link operators",19,navy,true));
@@ -895,6 +919,8 @@ public final class MainActivity extends Activity {
             }
             body.addView(label("Compare the linking code on both phones, then accept on both.",13,muted,false));
         }
+        gap(12);button(optionsOpen?"Hide options":"Options",()->{optionsOpen=!optionsOpen;render();},true);
+        if(optionsOpen)button("Player details timeout · "+playerPromptSeconds()+"s",this::configurePlayerPrompt,true);
         if(!view.independent){
             gap(12);button(advanced?"Hide advanced connection options":"Advanced connection options",()->{advanced=!advanced;render();},true);
         }

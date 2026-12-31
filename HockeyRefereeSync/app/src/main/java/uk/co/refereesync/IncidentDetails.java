@@ -10,7 +10,7 @@ public final class IncidentDetails {
     }
     public static String player(String number,long penaltyMs){
         if(penaltyMs<0||penaltyMs>86400000L)throw new IllegalArgumentException("Invalid penalty duration");
-        return "p:"+player(number)+":"+penaltyMs;
+        return "p:"+(number==null||number.isEmpty()?"":player(number))+":"+penaltyMs;
     }
     public static String substitution(String off,String on){
         String a=player(off),b=player(on);
@@ -21,7 +21,7 @@ public final class IncidentDetails {
         try{
             String canonical=java.util.UUID.fromString(eventId).toString();
             if(!canonical.equals(eventId))throw new IllegalArgumentException("Invalid event ID");
-            String p=player(number);player(p,duration);
+            String p=number==null||number.isEmpty()?"":player(number);player(p,duration);
             return "a:"+canonical+":"+p+":"+duration;
         }catch(RuntimeException e){throw new IllegalArgumentException("Invalid scorer details",e);}
     }
@@ -45,7 +45,7 @@ public final class IncidentDetails {
                 throw new IllegalArgumentException("Enter different off/on player numbers");
         }else {
             if(f.length!=3||!f[0].equals("p"))throw new IllegalArgumentException("Invalid player details");
-            if(!player(f[1]).equals(f[1]))throw new IllegalArgumentException("Noncanonical player number");
+            if(!f[1].isEmpty()&&!player(f[1]).equals(f[1]))throw new IllegalArgumentException("Noncanonical player number");
             long ms=Long.parseLong(f[2]);
             if(ms<0||ms>86400000L||kind.equals("GOAL")&&ms!=0)throw new IllegalArgumentException("Invalid penalty duration");
         }
@@ -53,7 +53,11 @@ public final class IncidentDetails {
     public static String display(String kind,String target){
         if(target.isEmpty())return "";
         String[] f=target.split(":",-1);
-        return kind.equals("SUB")?" · #"+f[1]+" off, #"+f[2]+" on":" · #"+f[1];
+        return kind.equals("SUB")?" · #"+f[1]+" off, #"+f[2]+" on":f[1].isEmpty()?"":" · #"+f[1];
+    }
+    public static boolean hasPlayer(String target){
+        if(target==null||target.isEmpty())return false;
+        String[] f=target.split(":",-1);return f.length>=3&&f[0].equals("p")&&!f[1].isEmpty();
     }
     public static long penaltyMs(String target){
         if(target.isEmpty())return 0;

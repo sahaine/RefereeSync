@@ -74,3 +74,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/p
 java -cp build/protocol-test uk.co.refereesync.MatchAlertsTest
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/RapidGoalTest.java
 java -cp build/protocol-test RapidGoalTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/PlayerPromptPolicy.java" tests/PlayerPromptPolicyTest.java
+java -cp build/protocol-test PlayerPromptPolicyTest

@@ -105,6 +105,22 @@ public class PairTest extends Instrumentation {
   }
   if(!visible.get())throw new Exception("Peer confirmation not visible");
  }
+ void checkPlayerOptions()throws Exception{
+  click("Options");
+  for(int seconds:new int[]{0,-1,5}){
+   String current=seconds==0?"5":seconds==-1?"0":"-1";
+   click("Player details timeout · "+current+"s");
+   runOnMainSync(()->{try{
+    android.app.AlertDialog d=(android.app.AlertDialog)get(activity,"playerOptionsDialog");
+    if(d==null||!d.isShowing())throw new Exception("Options dialog missing");
+    EditText input=(EditText)d.getWindow().getDecorView().findViewWithTag("player-prompt-timeout");
+    input.setText(Integer.toString(seconds));d.getButton(-1).performClick();
+    int saved=activity.getSharedPreferences("ui",android.content.Context.MODE_PRIVATE).getInt("playerPromptSeconds",5);
+    if(saved!=seconds)throw new Exception("Timeout not saved");
+   }catch(Exception e){throw new RuntimeException(e);}});
+  }
+  click("Hide options");
+ }
  void checkFormatPresets()throws Exception{
   click("Match format · 2x35");
   AtomicBoolean ok=new AtomicBoolean();
@@ -256,9 +272,8 @@ public class PairTest extends Instrumentation {
    testedGoalExpiry=true;Thread.sleep(5600);
    if(prompt()!=null)throw new Exception("Goal prompt did not expire");return;
   }
-  if(!goal){
-   Thread.sleep(5500);if(prompt()==null)throw new Exception("Required card prompt expired");
-  }
+  // Card details are optional and default to a five-second timeout.
+  // Complete immediately rather than assuming a mandatory long-lived dialog.
   final android.app.AlertDialog dialog=(android.app.AlertDialog)d;
   runOnMainSync(()->{
    try{
@@ -394,6 +409,7 @@ public class PairTest extends Instrumentation {
      if(button(root,"Run automated scenarios")!=null||button(root,"Open live diagnostics")!=null)
        throw new RuntimeException("Diagnostics leaked into advanced controls");
     });
+    checkPlayerOptions();
     click("Show diagnostics");
     runOnMainSync(()->{
      View root=activity.getWindow().getDecorView();
