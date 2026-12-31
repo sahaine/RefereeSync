@@ -104,7 +104,7 @@ public final class MatchState {
         for(int i=log.size()-1;i>=0;i--)if(log.get(i).kind.equals("FORMAT")){
             String[] f=log.get(i).target.split("x",-1);return new int[]{Integer.parseInt(f[0]),Integer.parseInt(f[1])};
         }
-        return new int[]{4,15};
+        return new int[]{2,35};
     }
     public int period(){int p=1;for(Edit e:log)if(e.kind.equals("PERIOD"))p++;return p;}
     public long periodEnd(){return (long)period()*format()[1]*60000L;}

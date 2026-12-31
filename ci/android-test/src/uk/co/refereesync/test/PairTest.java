@@ -106,13 +106,13 @@ public class PairTest extends Instrumentation {
   if(!visible.get())throw new Exception("Peer confirmation not visible");
  }
  void checkFormatPresets()throws Exception{
-  click("Match format · 4x15");
+  click("Match format · 2x35");
   AtomicBoolean ok=new AtomicBoolean();
   runOnMainSync(()->{try{
    Spinner spinner=(Spinner)get(activity,"formatSpinner");
    android.app.AlertDialog dialog=(android.app.AlertDialog)get(activity,"formatDialog");
    String[] expected={"4x10","4x15","2x20","2x30","2x35"};
-   boolean valid=spinner!=null&&spinner.getCount()==expected.length&&"4x15".equals(spinner.getSelectedItem());
+   boolean valid=spinner!=null&&spinner.getCount()==expected.length&&"2x35".equals(spinner.getSelectedItem());
    if(valid)for(int i=0;i<expected.length;i++)valid &= expected[i].equals(spinner.getItemAtPosition(i));
    ok.set(valid&&dialog!=null);if(dialog!=null)dialog.dismiss();
   }catch(Exception ignored){}});

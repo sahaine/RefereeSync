@@ -800,13 +800,13 @@ public final class MainActivity extends Activity {
             scoreColumn.setGravity(Gravity.BOTTOM);
             for(String team:new String[]{"A","B"}){
                 if(team.equals("B")){
-                    TextView colon=label(":",52,navy,true);colon.setGravity(Gravity.CENTER);
+                    TextView colon=label(":",52,0xff1565c0,true);colon.setGravity(Gravity.CENTER);
                     scoreColumn.addView(colon,new LinearLayout.LayoutParams(dp(14),-2));
                 }
                 LinearLayout side=new LinearLayout(this);side.setOrientation(LinearLayout.VERTICAL);
                 TextView title=label(team.equals("A")?"HOME":"AWAY",12,muted,true);
                 title.setGravity(Gravity.CENTER);side.addView(title,-1,-2);
-                TextView digits=label(String.format(Locale.UK,"%d",m.score(team)),52,navy,true);
+                TextView digits=label(String.format(Locale.UK,"%d",m.score(team)),52,0xff1565c0,true);
                 digits.setGravity(Gravity.CENTER);digits.setSingleLine(true);
                 digits.setAutoSizeTextTypeUniformWithConfiguration(24,52,1,android.util.TypedValue.COMPLEX_UNIT_SP);
                 side.addView(digits,-1,-2);if(team.equals("A"))scoreLine=digits;
