@@ -6,8 +6,8 @@ android {
         applicationId 'uk.co.refereesync.prototype'
         minSdk 26
         targetSdk 35
-        versionCode 32
-        versionName '3.2-corner-timeline'
+        versionCode 33
+        versionName '3.3-card-colours'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

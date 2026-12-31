@@ -408,7 +408,13 @@ public final class MainActivity extends Activity {
         for(String team:new String[]{"A","B"}){
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);
             if(team.equals("B"))p.leftMargin=dp(6);
-            row.addView(makeButton(title+" · "+(team.equals("A")?"Home":"Away"),()->action.accept(team),enabled),p);
+            Button b=makeButton(title+" · "+(team.equals("A")?"Home":"Away"),()->action.accept(team),enabled);
+            if(enabled){
+                int color=title.equals("GREEN")?0xff16803d:title.equals("YELLOW")?0xfff5c542:
+                    title.equals("RED")?0xffc62828:0;
+                if(color!=0){b.setBackground(bg(color,10));b.setTextColor(title.equals("YELLOW")?navy:Color.WHITE);}
+            }
+            row.addView(b,p);
         }
         body.addView(row,rp);
     }
