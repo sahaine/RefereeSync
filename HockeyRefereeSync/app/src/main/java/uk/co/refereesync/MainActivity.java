@@ -886,6 +886,22 @@ public final class MainActivity extends Activity {
         }
         action.run();
     }
+    private void selectTimeAdjustment(boolean add){
+        if(view==null||view.state==null)return;
+        MatchState m=view.state;
+        long start=m.periodEnd()-(long)m.format()[1]*60000L;
+        long available=add?m.elapsed()-start:m.periodEnd()-m.elapsed();
+        java.util.ArrayList<Integer> seconds=new java.util.ArrayList<>();
+        for(int n:new int[]{1,5,10,30,60,120,300})if(n*1000L<=available)seconds.add(n);
+        if(seconds.isEmpty()){alert(add?"No time can be added in this period.":"No time can be removed in this period.");return;}
+        String[] labels=new String[seconds.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=seconds.get(i)+" seconds";
+        new AlertDialog.Builder(this).setTitle(add?"Add time":"Remove time")
+            .setItems(labels,(dialog,index)->{
+                int amount=seconds.get(index);
+                run(s->s.session.adjustTime(add,amount),false);
+            }).setNegativeButton("Cancel",null).show();
+    }
     private void matchExitControls(){
         boolean shared=view.connected&&view.ready&&view.editable;
         Runnable end=shared?()->withCompleteCards(()->confirm("End sharing?",
@@ -1036,7 +1052,7 @@ public final class MainActivity extends Activity {
             clock.setTextSize(94);clock.setAutoSizeTextTypeUniformWithConfiguration(40,94,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             scoreboard.addView(timeColumn,new LinearLayout.LayoutParams(-1,-2));
             top.addView(scoreboard);
-            totalClock=label("",13,muted,false);top.addView(totalClock);
+            totalClock=label("",13,muted,false);
             if(view.recovery){
                 top.addView(label("Match recovered and paused. Check the log before continuing.",15,orange,true));
                 if(view.canRecover)top.addView(makeButton("Continue recovered match independently",()->
@@ -1045,17 +1061,6 @@ public final class MainActivity extends Activity {
                 else top.addView(label("Unresolved or damaged data. Share the match log before ending.",14,orange,false));
             }
             if(m.canAdvance()){breakClock=label("",30,orange,true);body.addView(breakClock);}
-            Edit corner=m.activeCorner();
-            if(corner!=null&&!corner.target.isEmpty()){
-                cornerClock=label("",22,orange,true);body.addView(cornerClock);
-                cornerTaken=makeButton("Corner taken",()->{
-                    if(cornerClock!=null)cornerClock.setVisibility(View.GONE);
-                    if(cornerTaken!=null)cornerTaken.setVisibility(View.GONE);
-                    run(s->s.session.edit("CORNER_END",corner.team,corner.id),false);
-                },enabled);
-                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(48));cp.topMargin=dp(5);
-                body.addView(cornerTaken,cp);
-            }
             if(!view.review.isEmpty()){
                 body.addView(label("Not recorded: "+view.review,16,orange,true));
                 button("Retry reviewed tap",()->confirm("Retry this tap?","Confirm it was not already recorded on the other phone.",()->run(s->s.session.retryReview(),false)),!view.frozen);
@@ -1076,6 +1081,18 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams awayParams=new LinearLayout.LayoutParams(0,-1,1);awayParams.leftMargin=dp(6);
             penaltyRow.addView(awayPenalty,awayParams);top.addView(penaltyRow,-1,-2);
             penaltyClock=homePenalty;updatePenaltySides(m);
+            Edit corner=m.activeCorner();
+            if(corner!=null&&!corner.target.isEmpty()){
+                cornerClock=label("",22,orange,true);top.addView(cornerClock);
+                cornerTaken=makeButton("Corner taken",()->{
+                    if(cornerClock!=null)cornerClock.setVisibility(View.GONE);
+                    if(cornerTaken!=null)cornerTaken.setVisibility(View.GONE);
+                    run(s->s.session.edit("CORNER_END",corner.team,corner.id),false);
+                },enabled);
+                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(48));cp.topMargin=dp(5);
+                top.addView(cornerTaken,cp);
+            }
+            top.addView(totalClock);
             Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
             LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.HORIZONTAL);
             String clockLabel=m.clockButtonLabel();
@@ -1084,10 +1101,10 @@ public final class MainActivity extends Activity {
                 new MatchControlButton(this,MatchControlButton.Icon.UNDO,"Undo last event",
                     ()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null),
                 new MatchControlButton(this,clockIcon,clockLabel,()->run(s->s.session.toggleClock(),false),view.clockAvailable),
-                new MatchControlButton(this,MatchControlButton.Icon.ADD,"Add 10 seconds",
-                    ()->run(s->s.session.adjustTime(true),false),enabled),
-                new MatchControlButton(this,MatchControlButton.Icon.REMOVE,"Remove 10 seconds",
-                    ()->run(s->s.session.adjustTime(false),false),enabled)
+                new MatchControlButton(this,MatchControlButton.Icon.ADD,"Add time",
+                    ()->selectTimeAdjustment(true),enabled),
+                new MatchControlButton(this,MatchControlButton.Icon.REMOVE,"Remove time",
+                    ()->selectTimeAdjustment(false),enabled)
             };
             // Keep the slot stable, but never offer Resume during an interval.
             if(m.canAdvance())controlIcons[1].setVisibility(View.INVISIBLE);

@@ -43,7 +43,7 @@ public final class MatchLogExport {
         return "Field goal";
     }
     private static String details(MatchState m,MatchState.Edit e){
-        if(e.kind.equals("ADJUST"))return e.target.equals("+10")?"Time added · 10s":"Time removed · 10s";
+        if(e.kind.equals("ADJUST"))return (e.target.startsWith("+")?"Time added · ":"Time removed · ")+Math.abs(MatchState.adjustmentMs(e.target)/1000)+"s";
         if(e.kind.equals("SHORT_CORNER"))
             return team(e.team)+" Short "+(!e.target.isEmpty()&&CornerDetails.duration(e.target)==0?"re-awarded":"awarded");
         String text=team(e.team)+" "+(e.kind.equals("GOAL")?goalType(m,e):e.kind);

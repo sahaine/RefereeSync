@@ -66,7 +66,8 @@ public final class MatchState {
             else if(kind.equals("CORNER_END")){
                 if(target.isEmpty()||!UUID.fromString(target).toString().equals(target))throw new IllegalArgumentException("Invalid corner reference");
             }else if(kind.equals("ADJUST")){
-                if(!team.equals("A")||!(target.equals("+10")||target.equals("-10")))throw new IllegalArgumentException("Clock adjustment");
+                if(!team.equals("A"))throw new IllegalArgumentException("Clock adjustment");
+                adjustmentMs(target);
             }else if(kind.equals("ANNOTATE"))IncidentDetails.annotationId(target);
             else if(!kind.equals("REMOVE")&&!kind.equals("FORMAT")&&!kind.equals("PERIOD"))IncidentDetails.validate(kind,target);
             this.id=id;this.kind=kind;this.team=team;this.target=target;this.at=at;this.wallAt=wallAt;
@@ -128,6 +129,13 @@ public final class MatchState {
         }
         return "Start timer";
     }
+    /** Signed change to remaining time, in milliseconds. Bounded for safe clock edits. */
+    public static long adjustmentMs(String value){
+        if(value==null||!value.matches("[+-][1-9][0-9]{0,2}"))throw new IllegalArgumentException("Clock adjustment");
+        int seconds=Integer.parseInt(value);
+        if(Math.abs(seconds)>300)throw new IllegalArgumentException("Clock adjustment exceeds five minutes");
+        return seconds*1000L;
+    }
     public static void validateFormat(String value){
         if(value==null||!value.matches("[1-9][0-9]?x[1-9][0-9]{0,2}"))throw new IllegalArgumentException("Invalid match format");
         String[] f=value.split("x");int periods=Integer.parseInt(f[0]),minutes=Integer.parseInt(f[1]);
@@ -136,7 +144,7 @@ public final class MatchState {
     /** Validate user actions against the current live state, not while restoring history. */
     public void validateAction(Edit e){
         if(e.kind.equals("ADJUST")){
-            long shifted=elapsed()+(e.target.equals("+10")?-10000:10000);
+            long shifted=elapsed()+-adjustmentMs(e.target);
             long start=periodEnd()-(long)format()[1]*60000L;
             if(shifted<start||shifted>periodEnd())throw new IllegalArgumentException("Adjustment exceeds period bounds");
         }
@@ -198,7 +206,7 @@ public final class MatchState {
         if(contains(e.id))return false;
         if(log.size()>=MAX_EDITS)throw new IllegalStateException("Match log is full");
         if(e.kind.equals("ADJUST")){
-            long shifted=elapsed()+(e.target.equals("+10")?-10000:10000);
+            long shifted=elapsed()+-adjustmentMs(e.target);
             long start=periodEnd()-(long)format()[1]*60000L;
             if(shifted<start||shifted>periodEnd())throw new IllegalArgumentException("Adjustment exceeds period bounds");
         }
@@ -212,7 +220,7 @@ public final class MatchState {
             throw new IllegalArgumentException("Event no longer exists");
         if(e.kind.equals("ADJUST")&&affectClock){
             long start=periodEnd()-(long)format()[1]*60000L;
-            baseMs=Math.max(start,Math.min(periodEnd(),elapsed()+(e.target.equals("+10")?-10000:10000)));
+            baseMs=Math.max(start,Math.min(periodEnd(),elapsed()+-adjustmentMs(e.target)));
             anchorMs=now.getAsLong();
             if(baseMs<periodEnd()){breakAnchor=-1;breakBase=0;}
             else {running=false;startBreakIfNeeded();}

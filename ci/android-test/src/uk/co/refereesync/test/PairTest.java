@@ -226,15 +226,16 @@ public class PairTest extends Instrumentation {
    Button undo=button(root,"Undo last event"),goal=button(root,"GOAL · Home");
    if(undo==null||goal==null)throw new Exception("Event controls missing");
    ViewGroup controls=(ViewGroup)undo.getParent();
-   if(controls.getChildCount()!=4||button(root,"Add 10 seconds")==null||button(root,"Remove 10 seconds")==null)
+   if(controls.getChildCount()!=4||button(root,"Add time")==null||button(root,"Remove time")==null)
       throw new Exception("Four clock controls missing");
    ViewGroup parent=(ViewGroup)goal.getParent().getParent();
    Button end=button(root,"End shared match");if(end==null)end=button(root,"End on this phone");
    Button sub=button(root,"Sub · Home"),share=button(root,"Share match log"),work=button(root,"Work independently");
-   if(end==null||sub==null||share==null||work==null||end.getParent()!=parent||share.getParent()!=parent||
-      work.getParent()!=parent||((View)sub.getParent()).getParent()!=parent||
+   if(end==null||sub==null||share==null||work==null||share.getParent()!=parent||
+      ((View)sub.getParent()).getParent()!=parent||end.getParent()!=work.getParent()||
+      ((View)end.getParent()).getParent()!=parent||
       parent.indexOfChild(share)<=parent.indexOfChild((View)sub.getParent())||
-      parent.indexOfChild(end)<=parent.indexOfChild(share)||parent.indexOfChild(work)<=parent.indexOfChild(end))
+      parent.indexOfChild((View)end.getParent())<=parent.indexOfChild(share))
      throw new Exception("Match ending controls must follow Share match log");
    View penalty=(View)get(activity,"penaltyClock"),total=(View)get(activity,"totalClock");
    if(penalty==null||total==null||!(penalty.getParent() instanceof View))
@@ -242,10 +243,12 @@ public class PairTest extends Instrumentation {
    ViewGroup header=(ViewGroup)total.getParent();
    View penaltyRow=(View)penalty.getParent();
    Button pause=button(root,"Pause timer");
+   ViewGroup exitRow=(ViewGroup)end.getParent();
    if(pause==null||pause.getParent()!=controls||controls.getParent()!=header||penaltyRow.getParent()!=header||
       header.indexOfChild(penaltyRow)>=header.indexOfChild(controls)||
-      button(root,"GREEN · Home")==null||button(root,"RED · Away")==null)
-     throw new Exception("Controls must follow pinned team penalty targets");
+      end.getParent()!=work.getParent()||exitRow.getChildCount()!=2||
+      end.getWidth()!=work.getWidth())
+     throw new Exception("Pinned controls or half-width exit icons missing");
    View scoreLine=(View)get(activity,"scoreLine"),clockLine=(View)get(activity,"clock");
    if(scoreLine==null||clockLine==null)throw new Exception("Score or clock missing");
    ViewGroup homeColumn=(ViewGroup)scoreLine.getParent(),scoreColumn=(ViewGroup)homeColumn.getParent();

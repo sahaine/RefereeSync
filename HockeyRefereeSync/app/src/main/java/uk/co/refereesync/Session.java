@@ -217,7 +217,7 @@ public final class Session {
         peerConfirmedRevision=peerConfirmedEpoch=-1;
         lastRx=lastPing=lastClockSync=now.getAsLong();rttMs=-1;log("LINK_OPEN");
         notice="Connecting match state";
-        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"21",
+        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"22",
             state==null?"0":Long.toString(state.revision),state==null?"0":Integer.toString(state.log.size()),
             state==null?"":state.prefixProof(state.log.size()));
         persist.run();
@@ -362,12 +362,14 @@ public final class Session {
         }
         return false;
     }
-    /** Adjust remaining time by ten seconds using the normal exclusive edit lock. */
-    public void adjustTime(boolean add){
+    /** Adjust remaining time using the normal exclusive edit lock. */
+    public void adjustTime(boolean add){adjustTime(add,10);}
+    public void adjustTime(boolean add,int seconds){
+        if(seconds<1||seconds>300)throw new IllegalArgumentException("Clock adjustment");
         if(state==null||frozen||hasUnresolvedWork()||(!canEdit()&&(!connected||!ready))){
             notice="Connect and wait for sync before adjusting time";return;
         }
-        edit("ADJUST","A",add?"+10":"-10");
+        edit("ADJUST","A",(add?"+":"-")+seconds);
     }
     /** Clock changes require the same confirmed master lock as incidents.
      * The host remains the authoritative clock timekeeper and lock arbiter. */
@@ -471,7 +473,7 @@ public final class Session {
         if(type.equals("HELLO")){
             ready=false;
             if(recoveryHold){emit("ERROR","Recovered snapshot requires manual review.");return;}
-            if(f.length!=9||!"21".equals(f[5])){
+            if(f.length!=9||!"22".equals(f[5])){
                 ready=false;notice="Protocol version mismatch; update both phones";
                 emit("ERROR",notice);log("VERSION_MISMATCH");return;
             }
