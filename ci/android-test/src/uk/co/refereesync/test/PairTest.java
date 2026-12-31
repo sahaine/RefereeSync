@@ -301,7 +301,7 @@ public class PairTest extends Instrumentation {
  }
  int timeAdjustments()throws Exception{return (Integer)engine(s->{
   Object state=get(get(s,"session"),"state");if(state==null)return 0;
-  int count=0;for(Object e:(List<?>)get(state,"log"))if("ADJUST".equals(get(e,"kind")))count++;
+  int count=0;for(Object e:(java.util.List<?>)get(state,"log"))if("ADJUST".equals(get(e,"kind")))count++;
   return count;
  });}
  void chooseTime(boolean add)throws Exception{
