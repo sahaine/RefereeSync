@@ -450,13 +450,26 @@ public final class MainActivity extends Activity {
         }
         body.addView(row);
     }
+    private void teamHeader(){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(6);
+        for(String name:new String[]{"Home","Away"}){
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
+            if(name.equals("Away"))p.leftMargin=dp(6);
+            TextView text=label(name,15,navy,true);text.setGravity(Gravity.CENTER);
+            row.addView(text,p);
+        }
+        body.addView(row,rp);
+    }
     private void teamButtons(String title,Consumer<String> action,boolean enabled){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(48));rp.topMargin=dp(5);
         for(String team:new String[]{"A","B"}){
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);
             if(team.equals("B"))p.leftMargin=dp(6);
-            Button b=makeButton(title+" · "+(team.equals("A")?"Home":"Away"),()->action.accept(team),enabled);
+            Button b=makeButton(title,()->action.accept(team),enabled);
+            // Preserve team context for screen readers and automated controls.
+            b.setContentDescription(title+" · "+(team.equals("A")?"Home":"Away"));
             if(enabled){
                 int color=title.equals("GOAL")?0xff1565c0:title.equals("GREEN")?0xffa7e3b1:title.equals("YELLOW")?0xffffe69a:
                     title.equals("RED")?0xfff5a6a6:0;
@@ -713,7 +726,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 5.3",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 5.4",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -794,6 +807,7 @@ public final class MainActivity extends Activity {
             gap(8);body.addView(label("Record event",19,navy,true));
             Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
             button("Undo last event",()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null);
+            teamHeader();
             for(String kind:new String[]{"GOAL","GREEN","YELLOW","RED"})
                 teamButtons(kind,team->quickIncident(kind,team),enabled);
             teamButtons("Short corner",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);

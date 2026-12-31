@@ -128,6 +128,8 @@ public class PairTest extends Instrumentation {
       ((ViewGroup)badgeParent).getChildAt(2)!=health||
       !hasDescription(((ViewGroup)badgeParent).getChildAt(1),"Wi-Fi active match connection"))
      throw new Exception("Sync status not beside role badge");
+   if(!"GOAL".contentEquals(home.getText())||!"GOAL".contentEquals(away.getText()))
+     throw new Exception("Team name repeated in event button");
    for(String team:new String[]{"Home","Away"}){
     Button goalButton=button(root,"GOAL · "+team);
     if(goalButton==null||!(goalButton.getBackground() instanceof android.graphics.drawable.GradientDrawable)||
@@ -202,7 +204,8 @@ public class PairTest extends Instrumentation {
   if(!found.get())throw new Exception("Missing badge: "+description);
  }
  static Button button(View v,String label){
-  if(v instanceof Button&&label.contentEquals(((Button)v).getText()))return (Button)v;
+  if(v instanceof Button&&(label.contentEquals(((Button)v).getText())||
+      label.contentEquals(String.valueOf(v.getContentDescription()))))return (Button)v;
   if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++){
    Button b=button(((ViewGroup)v).getChildAt(i),label);if(b!=null)return b;
   }
