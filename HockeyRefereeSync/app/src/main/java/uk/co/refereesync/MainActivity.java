@@ -894,6 +894,7 @@ public final class MainActivity extends Activity {
         }
         action.run();
     }
+    private AlertDialog timeAdjustmentDialog;
     private void selectTimeAdjustment(boolean add){
         if(view==null||view.state==null)return;
         MatchState m=view.state;
@@ -904,11 +905,15 @@ public final class MainActivity extends Activity {
         if(seconds.isEmpty()){alert(add?"No time can be added in this period.":"No time can be removed in this period.");return;}
         String[] labels=new String[seconds.size()];
         for(int i=0;i<labels.length;i++)labels[i]=seconds.get(i)+" seconds";
-        new AlertDialog.Builder(this).setTitle(add?"Add time":"Remove time")
-            .setItems(labels,(dialog,index)->{
+        if(timeAdjustmentDialog!=null&&timeAdjustmentDialog.isShowing())return;
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(add?"Add time":"Remove time")
+            .setItems(labels,(ignored,index)->{
                 int amount=seconds.get(index);
-                run(s->s.session.adjustTime(add,amount),false);
-            }).setNegativeButton("Cancel",null).show();
+                run(s->{if(s.session!=null)s.session.adjustTime(add,amount);},false);
+            }).setNegativeButton("Cancel",null).create();
+        timeAdjustmentDialog=dialog;
+        dialog.setOnDismissListener(d->{if(timeAdjustmentDialog==dialog)timeAdjustmentDialog=null;});
+        dialog.show();
     }
     private void matchExitControls(){
         boolean shared=view.connected&&view.ready&&view.editable;

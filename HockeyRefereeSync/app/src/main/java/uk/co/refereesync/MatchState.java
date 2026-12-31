@@ -201,12 +201,18 @@ public final class MatchState {
             throw new IllegalArgumentException("Corner is no longer active");
     }
     public boolean apply(Edit e){return apply(e,true);}
+    // A host-confirmed edit must not be rejected because a peer's running
+    // clock is a few milliseconds behind the authority.
+    boolean applyConfirmed(Edit e){return apply(e,true,false);}
     // Snapshot decoding replays the log without applying clock changes twice.
-    boolean apply(Edit e,boolean affectClock){
+    boolean apply(Edit e,boolean affectClock){return apply(e,affectClock,affectClock);}
+    private boolean apply(Edit e,boolean affectClock,boolean validateClock){
         if(contains(e.id))return false;
         if(log.size()>=MAX_EDITS)throw new IllegalStateException("Match log is full");
-        if(e.kind.equals("ADJUST")){
-            long shifted=elapsed()+-adjustmentMs(e.target);
+        // A snapshot already contains the final clock value. Historical edits
+        // must not be checked against it or applied a second time.
+        if(validateClock&&e.kind.equals("ADJUST")){
+            long shifted=elapsed()-adjustmentMs(e.target);
             long start=periodEnd()-(long)format()[1]*60000L;
             if(shifted<start||shifted>periodEnd())throw new IllegalArgumentException("Adjustment exceeds period bounds");
         }

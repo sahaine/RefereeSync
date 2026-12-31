@@ -299,6 +299,25 @@ public class PairTest extends Instrumentation {
   }
   return null;
  }
+ int timeAdjustments()throws Exception{return (Integer)engine(s->{
+  Object state=get(get(s,"session"),"state");if(state==null)return 0;
+  int count=0;for(Object e:(List<?>)get(state,"log"))if("ADJUST".equals(get(e,"kind")))count++;
+  return count;
+ });}
+ void chooseTime(boolean add)throws Exception{
+  click(add?"Add time":"Remove time");
+  AtomicBoolean selected=new AtomicBoolean();
+  for(int i=0;i<30&&!selected.get();i++){
+   runOnMainSync(()->{try{
+    android.app.AlertDialog d=(android.app.AlertDialog)get(activity,"timeAdjustmentDialog");
+    if(d==null||!d.isShowing()||d.getListView()==null)return;
+    android.widget.ListView list=d.getListView();int n=list.getCount();
+    if(n>0)selected.set(list.performItemClick(null,n-1,list.getItemIdAtPosition(n-1)));
+   }catch(Exception e){throw new RuntimeException(e);}});
+   if(!selected.get())Thread.sleep(200);
+  }
+  if(!selected.get())throw new Exception("Time selector did not accept a duration");
+ }
  void click(String label)throws Exception{
   status("stage","click "+label);
   AtomicBoolean clicked=new AtomicBoolean(false);
@@ -573,6 +592,9 @@ public class PairTest extends Instrumentation {
     click("Start timer");waitFor("clock started",()->running());
     waitFor("clock confirmed",()->confirmed());
     pairedLayoutAndStableClock();
+    chooseTime(true);waitFor("added time confirmed",()->timeAdjustments()==1&&confirmed());
+    chooseTime(false);waitFor("removed time confirmed",()->timeAdjustments()==2&&confirmed());
+    pairedLayoutAndStableClock();
     click("GOAL · Home");waitFor("guest goal",()->score("B")==1);
     badge("Slave, does not hold event edit control");
     waitFor("yellow card",()->cards("YELLOW","B")==1);
@@ -611,6 +633,8 @@ public class PairTest extends Instrumentation {
     badge("Slave, does not hold event edit control");noStartControls();status("stage","guest ready; bad credentials rejected");
     waitFor("host clock started",()->running());
     waitFor("host goal",()->score("A")==1);
+    waitFor("both time changes received",()->timeAdjustments()==2);
+    badge("Wi-Fi active match connection");
     click("Pause timer");waitFor("guest clock paused",()->!running());
     badge("Master, holds event edit control");
     click("GOAL · Away");waitFor("guest goal",()->score("B")==1);

@@ -410,6 +410,9 @@ public final class Session {
     }
     private void sendState(){if(state!=null){persist.run();emit("STATE",state.encode());}}
     private void sendEditDelta(Edit e){
+        // A stopped clock cannot be corrected by the periodic running-clock
+        // samples. Send the authoritative clock snapshot for these rare edits.
+        if(e.kind.equals("ADJUST")&&!state.running){sendState();return;}
         emit("DELTA",state.session,Long.toString(state.epoch),Long.toString(state.revision),"E",e.encode());
     }
     private void resync(){
@@ -615,7 +618,7 @@ public final class Session {
             if(target<base||target-base!=tail.size()){resync();return;}
             // Apply to a copy so malformed tails cannot partially change the live record.
             MatchState next=state.copy(now);
-            for(Edit e:tail)if(!next.apply(e))throw new IllegalArgumentException("Duplicate patch edit");
+            for(Edit e:tail)if(!next.applyConfirmed(e))throw new IllegalArgumentException("Duplicate patch edit");
             next.revision=target;next.baseMs=elapsed;next.anchorMs=now.getAsLong();
             state=next;ready=true;frozen=false;notice="Synced incrementally";reconcileReview();persist.run();acknowledge();
             log("INCREMENTAL_PATCH_APPLIED edits="+tail.size());return;
@@ -630,7 +633,7 @@ public final class Session {
                 if(state.contains(e.id)){
                     for(Edit local:state.log)if(local.id.equals(e.id)&&!local.encode().equals(e.encode()))
                         throw new IllegalArgumentException("Edit ID collision");
-                }else state.apply(e);
+                }else state.applyConfirmed(e);
                 for(Edit local:journal)if(local.id.equals(e.id)&&!sameEdit(local,e))
                     throw new IllegalArgumentException("Conflicting journal edit ID");
                 journal.removeIf(local->local.id.equals(e.id));
@@ -703,7 +706,7 @@ public final class Session {
             }
             boolean stillReleasing=releasing && state!=null && incoming.owner.equals("C") && incoming.epoch==state.epoch;
             journal.clear();journal.addAll(unacked);
-            for(Edit e:journal)incoming.apply(e);
+            for(Edit e:journal)incoming.applyConfirmed(e);
             state=incoming;releasing=stillReleasing;quarantined=false;frozen=stillReleasing;ready=true;reconcileReview();
             notice=stillReleasing?"Release pending":"Paired";
             persist.run();acknowledge();
