@@ -2,7 +2,7 @@ import uk.co.refereesync.*;
 import java.util.*;
 public final class WearCommandTest {
  static void check(boolean v,String m){if(!v)throw new AssertionError(m);}
- public static void main(String[] args){
+ public static void main(String[] args)throws Exception{
   UUID match=UUID.randomUUID(),id=UUID.randomUUID();
   WearCommand c=new WearCommand(match,id,2,1,12,180,2,1000000);
   WearCommand d=WearCommand.decode(c.encode());
@@ -12,6 +12,8 @@ public final class WearCommandTest {
   check(IncidentDetails.annotatedPlayer(a).equals(d.target()),"annotation preserves reason");
   MatchState m=new MatchState(()->0L);
   m.apply(new MatchState.Edit(id.toString(),d.kind(),d.team(),d.target(),0,1000000));
+  String frame=Wire.pack("EDIT",m.session,"1",new MatchState.Edit(id.toString(),d.kind(),d.team(),d.target(),0,1000000).encode());
+  check(PacketCodec.decode(PacketCodec.encode(frame)).equals(frame),"reason wire roundtrip");
   boolean logged=false;
   for(MatchLogExport.Entry e:MatchLogExport.timeline(m))if(e.action.contains("Dissent"))logged=true;
   check(logged,"reason in log");

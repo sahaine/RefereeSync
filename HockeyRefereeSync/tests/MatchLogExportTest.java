@@ -11,6 +11,9 @@ public final class MatchLogExportTest {
   m.apply(new MatchState.Edit(UUID.randomUUID().toString(),"SUB","B",IncidentDetails.substitution("12","15"),16000));
   m.apply(new MatchState.Edit(UUID.randomUUID().toString(),"REMOVE","B",card,17000));
   m.recordClock(1,0,true);m.recordClock(2,10000,false);m.recordClock(3,10000,true,65000);
+  List<MatchLogExport.Entry> timeline=MatchLogExport.timeline(m);
+  for(int i=1;i<timeline.size();i++)check(timeline.get(i-1).match>=timeline.get(i).match,"newest match time first");
+  check(timeline.get(0).action.startsWith("Removed"),"latest event first");
   String out=MatchLogExport.text(m,"Sync pending",1);
   for(String expected:new String[]{"Home 1 : 0 Away","pending changes: 1","Clock resumed · paused for 01:05",
       "Home Field goal · #9","Away YELLOW · #12 · penalty 05:00",

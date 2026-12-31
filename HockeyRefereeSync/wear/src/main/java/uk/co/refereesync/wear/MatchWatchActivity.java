@@ -19,6 +19,8 @@ public final class MatchWatchActivity extends Activity implements DataClient.OnD
     private WearCommand pending;
     private boolean linked,started;
     private int ticks;
+    private PeriodAlert periodAlert;
+    private long alertUntil;
     private String notice="";
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable tick=new Runnable(){public void run(){
@@ -31,6 +33,7 @@ public final class MatchWatchActivity extends Activity implements DataClient.OnD
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        periodAlert=new PeriodAlert(getSharedPreferences("watch",MODE_PRIVATE).getString("periodAlert",""));
         face=new MatchFace(this,this::addCard);face.setOnLongClickListener(v->{showPenalties();return true;});
         setContentView(face);
         String saved=getSharedPreferences("watch",MODE_PRIVATE).getString("pending","");
@@ -59,7 +62,20 @@ public final class MatchWatchActivity extends Activity implements DataClient.OnD
         }).addOnFailureListener(e->{if(started){linked=false;update();}});
     }
     private void update(){
-        String message=notice;
+        long now=System.currentTimeMillis();
+        if(live()){
+            long remaining=Math.max(0,frame.periodEnd-frame.elapsedAt(now));
+            if(periodAlert.observe(frame.matchId.toString(),frame.period,remaining,frame.running)){
+                getSharedPreferences("watch",MODE_PRIVATE).edit().putString("periodAlert",periodAlert.lastFired()).apply();
+                alertUntil=now+5000;
+                try{
+                    android.os.Vibrator v=(android.os.Vibrator)getSystemService(VIBRATOR_SERVICE);
+                    if(v!=null&&v.hasVibrator())v.vibrate(android.os.VibrationEffect.createOneShot(350,
+                        android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+                }catch(RuntimeException ignored){}
+            }
+        }else periodAlert.observe("",0,0,false);
+        String message=now<alertUntil?"2 MIN LEFT":notice;
         if(pending!=null&&message.isEmpty())message=System.currentTimeMillis()-pending.created<60000?
             "Awaiting phone":"Check phone / retry";
         face.setFrame(frame,linked,message);

@@ -25,12 +25,12 @@ public final class TimelineCornerTest {
   check(CornerDetails.duration(h.state.activeCorner().target)==0,"reaward has no new timer");
   List<MatchLogExport.Entry> entries=MatchLogExport.timeline(h.state);
   check(entries.size()==5,"all events in timeline");
-  check(entries.get(0).action.equals("Clock started")&&entries.get(1).action.contains("Home Short corner awarded")&&
-        entries.get(2).action.equals("Clock paused")&&entries.get(3).action.contains("Short corner taken")&&
-        entries.get(4).action.contains("re-awarded"),"chronological order including paused clock");
-  check(entries.get(1).wall==1700000012000L&&entries.get(1).match==12000&&entries.get(1).periodTime==12000,"three clocks");
+  check(entries.get(4).action.equals("Clock started")&&entries.get(3).action.contains("Home Short corner awarded")&&
+        entries.get(2).action.equals("Clock paused")&&entries.get(0).action.contains("re-awarded")&&
+        entries.get(1).action.contains("Short corner taken"),"newest first including paused clock");
+  check(entries.get(3).wall==1700000012000L&&entries.get(3).match==12000&&entries.get(3).periodTime==12000,"three clocks");
   MatchState decoded=MatchState.decode(Wire.unpack(PacketCodec.decode(PacketCodec.encode(Wire.pack("STATE",h.state.encode()))))[1],()->mono[0]);
-  check(MatchLogExport.timeline(decoded).get(1).wall==entries.get(1).wall,"snapshot wall time");
+  check(MatchLogExport.timeline(decoded).get(3).wall==entries.get(3).wall,"snapshot wall time");
   check(MatchLogExport.text(decoded,"Synced",0).contains("Clock Time | Match Time | Period Time | Action"),"shared columns");
   h.edit("REMOVE","B",h.state.activeCorner().id);ClockHistoryTest.pump(h,c,hc,ch);
   check(h.state.activeCorner()==null,"undo does not restart ended corner");
@@ -40,7 +40,7 @@ public final class TimelineCornerTest {
   periods.apply(new MatchState.Edit(UUID.randomUUID().toString(),"PERIOD","A","2",60000,1700000060000L));
   periods.apply(new MatchState.Edit(UUID.randomUUID().toString(),"GOAL","B","",75000,1700000075000L));
   List<MatchLogExport.Entry> pe=MatchLogExport.timeline(periods);
-  check(pe.get(2).period==2&&pe.get(2).periodTime==15000,"period-relative time");
-  System.out.println("PASS chronological clocks, corner countdown, taken/re-award, undo and snapshot sync");
+  check(pe.get(0).period==2&&pe.get(0).periodTime==15000,"period-relative time");
+  System.out.println("PASS newest-first clocks, corner countdown, taken/re-award, undo and snapshot sync");
  }
 }

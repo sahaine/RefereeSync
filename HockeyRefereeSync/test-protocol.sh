@@ -87,3 +87,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/p
 java -cp build/protocol-test WearFrameTest
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/WearCommand.java" tests/WearCommandTest.java
 java -cp build/protocol-test WearCommandTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/PeriodAlert.java" tests/PeriodAlertTest.java
+java -cp build/protocol-test PeriodAlertTest

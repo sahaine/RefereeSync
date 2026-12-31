@@ -110,6 +110,7 @@ public final class MatchLogExport {
         // records without wall timestamps retain their stable insertion order.
         entries.sort(Comparator.comparingLong((Entry e)->e.match).thenComparingLong(e->e.wall)
             .thenComparingInt(e->e.action.startsWith("Clock paused")?2:e.action.startsWith("Clock ")?0:1));
+        Collections.reverse(entries); // Newest first in both the screen and shared log.
         return entries;
     }
     public static String text(MatchState m,String sync,int pending){

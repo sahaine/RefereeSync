@@ -539,6 +539,21 @@ public final class MainActivity extends Activity {
         }
         body.addView(row,rp);
     }
+    private void cardShapes(boolean enabled){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(48));rp.topMargin=dp(5);
+        for(String team:new String[]{"A","B"}){
+            LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.HORIZONTAL);
+            for(String kind:new String[]{"GREEN","YELLOW","RED"}){
+                CardShapeButton card=new CardShapeButton(this,kind,team,()->quickIncident(kind,team),enabled);
+                group.addView(card,new LinearLayout.LayoutParams(0,-1,1));
+            }
+            LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(0,-1,1);
+            if(team.equals("B"))gp.leftMargin=dp(6);
+            row.addView(group,gp);
+        }
+        body.addView(row,rp);
+    }
     private void archivedMatches(){
         MatchArchive archive=new MatchArchive(new java.io.File(getFilesDir(),"match-archive"));
         java.io.File[] files=archive.list();
@@ -1016,8 +1031,8 @@ public final class MainActivity extends Activity {
             Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
             button("Undo last event",()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null);
             teamHeader();
-            for(String kind:new String[]{"GOAL","GREEN","YELLOW","RED"})
-                teamButtons(kind,team->quickIncident(kind,team),enabled);
+            teamButtons("GOAL",team->quickIncident("GOAL",team),enabled);
+            cardShapes(enabled);
             if(showShortCorners())teamButtons("Short corner",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
             if(showSubs())teamButtons("Sub",this::substitution,enabled);
             endMatchButton();

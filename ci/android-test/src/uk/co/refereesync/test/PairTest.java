@@ -184,12 +184,11 @@ public class PairTest extends Instrumentation {
        ((android.graphics.drawable.GradientDrawable)goalButton.getBackground()).getColor().getDefaultColor()!=0xff1565c0)
       throw new Exception("Goal button should be solid blue");
    }
-   String[] cards={"GREEN","YELLOW","RED"};int[] colors={0xffa7e3b1,0xffffe69a,0xfff5a6a6};
+   String[] cards={"GREEN","YELLOW","RED"},shapes={"triangle","square","circle"};
    for(int i=0;i<cards.length;i++)for(String team:new String[]{"Home","Away"}){
     Button card=button(root,cards[i]+" · "+team);
-    if(card==null||!(card.getBackground() instanceof android.graphics.drawable.GradientDrawable)||
-       ((android.graphics.drawable.GradientDrawable)card.getBackground()).getColor().getDefaultColor()!=colors[i])
-      throw new Exception("Card colour missing: "+cards[i]);
+    if(card==null||!("card-shape:"+shapes[i]).equals(card.getTag())||card.getText().length()!=0)
+      throw new Exception("Card shape missing: "+cards[i]);
    }
    if(button(root,"Corner re-award · Home")!=null||button(root,"Corner re-award · Away")!=null)
     throw new Exception("Corner re-award option should be hidden");

@@ -24,6 +24,7 @@ android {
             include 'uk/co/refereesync/wear/**'
             include 'uk/co/refereesync/WearFrame.java'
             include 'uk/co/refereesync/WearCommand.java'
+            include 'uk/co/refereesync/PeriodAlert.java'
             include 'uk/co/refereesync/IncidentDetails.java'
         }
     }

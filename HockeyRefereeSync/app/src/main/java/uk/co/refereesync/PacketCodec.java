@@ -78,6 +78,15 @@ public final class PacketCodec {
     }
     /** One byte packs kind (4 bits), team (1 bit), and target shape (3 bits).
      * Player numbers, durations and formats are unsigned integers on the wire. */
+    private static long playerCode(String player,int reason)throws IOException{
+        try{IncidentDetails.reasonLabel(reason);
+            return (player.isEmpty()?1000:positive(player))+1001L*reason;
+        }catch(RuntimeException e){throw new IOException("Player code",e);}
+    }
+    private static String playerFromCode(long value,long duration){
+        int reason=(int)(value/1001),player=(int)(value%1001);
+        return IncidentDetails.player(player==1000?"":Integer.toString(player),duration,reason);
+    }
     private static void edit(DataOutputStream o,Edit e)throws IOException{
         int kind=index(KINDS,e.kind),tag=0;
         if(!e.target.isEmpty()){
@@ -94,7 +103,7 @@ public final class PacketCodec {
         switch(tag){
             case 0:break;
             case 1:id(o,e.target);break;
-            case 2:num(o,f[1].isEmpty()?1000:positive(f[1]));num(o,positive(f[2]));break;
+            case 2:num(o,playerCode(f[1],IncidentDetails.reason(e.target)));num(o,positive(f[2]));break;
             case 3:num(o,positive(f[1]));num(o,positive(f[2]));break;
             case 4:
                 MatchState.validateFormat(e.target);String[] fmt=e.target.split("x");
@@ -102,7 +111,7 @@ public final class PacketCodec {
             case 5:num(o,positive(e.target));break;
             case 6:
                 IncidentDetails.annotationId(e.target);String[] a=e.target.split(":");
-                id(o,a[1]);num(o,a[2].isEmpty()?1000:positive(a[2]));num(o,positive(a[3]));break;
+                id(o,a[1]);num(o,playerCode(a[2],IncidentDetails.reason(IncidentDetails.annotatedPlayer(e.target))));num(o,positive(a[3]));break;
             case 7:num(o,CornerDetails.started(e.target));num(o,CornerDetails.duration(e.target));break;
             default:throw new IOException("Target shape");
         }
@@ -117,7 +126,7 @@ public final class PacketCodec {
                 case 1:if(!k.equals("REMOVE")&&!k.equals("CORNER_END"))throw new IOException("Target kind");target=id(i);break;
                 case 2:
                     if(k.equals("REMOVE")||k.equals("SUB")||k.equals("FORMAT")||k.equals("PERIOD"))throw new IOException("Target kind");
-                    long player=num(i);target=IncidentDetails.player(player==1000?"":Long.toString(player),num(i));break;
+                    long player=num(i);target=playerFromCode(player,num(i));break;
                 case 3:
                     if(!k.equals("SUB"))throw new IOException("Target kind");
                     target=IncidentDetails.substitution(Long.toString(num(i)),Long.toString(num(i)));break;
@@ -127,7 +136,9 @@ public final class PacketCodec {
                 case 5:if(!k.equals("PERIOD"))throw new IOException("Target kind");target=Long.toString(num(i));break;
                 case 6:if(!k.equals("ANNOTATE"))throw new IOException("Target kind");
                     String eventId=id(i);long scorer=num(i);
-                    target=IncidentDetails.annotation(eventId,scorer==1000?"":Long.toString(scorer),num(i));break;
+                    long annotationDuration=num(i);String decoded=playerFromCode(scorer,annotationDuration);
+                    String[] details=decoded.split(":",-1);
+                    target=IncidentDetails.annotation(eventId,details[1],annotationDuration,IncidentDetails.reason(decoded));break;
                 case 7:
                     if(!k.equals("SHORT_CORNER"))throw new IOException("Target kind");
                     long started=num(i),duration=num(i);
