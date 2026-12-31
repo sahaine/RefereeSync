@@ -827,6 +827,10 @@ public final class MainActivity extends Activity {
             teamButtons("Short corner",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
             teamButtons("Sub",this::substitution,enabled);
             endMatchButton();
+            if(!view.independent)
+                button("Work independently",()->confirm("Work independently?",
+                    "Disconnect and keep this match and all recorded events on this phone. Further changes will not sync.",
+                    ()->run(MatchService::independent,false)),view.canIndependent);
             gap(8);body.addView(label("Match log",18,navy,true));
             timelineRow("Clock Time","Match Time","Period Time","Action",true);
             if(m.clockEventsDropped>0)body.addView(label(m.clockEventsDropped+" older clock entries omitted",12,muted,false));
@@ -878,10 +882,6 @@ public final class MainActivity extends Activity {
         button("Android Bluetooth settings",()->startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)),true);
         }
         button("Disconnect transport",()->run(MatchService::end,false),view.connected||view.reconnecting);
-        if(m!=null&&!view.independent)
-            button("Work independently",()->confirm("Work independently?",
-                "Disconnect and keep this match and all recorded events on this phone. Further changes will not sync.",
-                ()->run(MatchService::independent,false)),view.canIndependent);
         if(SHOW_DIAGNOSTICS){
         gap(10);body.addView(label("Diagnostics",19,navy,true));
         button("Simulate connection drop",()->new AlertDialog.Builder(this).setTitle("Drop duration")
