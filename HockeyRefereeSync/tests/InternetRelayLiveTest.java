@@ -42,8 +42,8 @@ public final class InternetRelayLiveTest {
             check(!hg.code().isEmpty()&&hg.code().equals(cg.code()),"Link codes differ");
             hg.decide(true);cg.decide(true);
             LinkHandshake.Result hr=hf.get(15,TimeUnit.SECONDS),cr=cf.get(15,TimeUnit.SECONDS);
-            hr.frames.write("GOAL.HOME");check(cr.frames.read().equals("GOAL.HOME"),"Host to guest");
-            cr.frames.write("GOAL.AWAY");check(hr.frames.read().equals("GOAL.AWAY"),"Guest to host");
+            hr.frames.write(Wire.pack("ERROR","host test"));check(cr.frames.read().equals(Wire.pack("ERROR","host test")),"Host to guest");
+            cr.frames.write(Wire.pack("ERROR","guest test"));check(hr.frames.read().equals(Wire.pack("ERROR","guest test")),"Guest to host");
             System.out.println("PASS live relay: TLS, compared pairing codes and encrypted bidirectional frames");
         }finally{pool.shutdownNow();}
     }

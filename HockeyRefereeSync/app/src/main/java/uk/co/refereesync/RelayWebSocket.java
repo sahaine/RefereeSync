@@ -26,10 +26,10 @@ final class RelayWebSocket implements Closeable {
            u.getQuery()!=null||u.getFragment()!=null||!(u.getPath().isEmpty()||u.getPath().equals("/")))
             throw new IOException("Invalid relay HTTPS address");
         int port=u.getPort()<0?443:u.getPort();
-        Socket raw=new Socket();
+        Socket raw=null;
         SSLSocket s=null;
         try{
-            raw.connect(new InetSocketAddress(u.getHost(),port),12000);
+            raw=connectSocket(u,port);
             s=(SSLSocket)((SSLSocketFactory)SSLSocketFactory.getDefault()).createSocket(raw,u.getHost(),port,true);s.setSoTimeout(75000);
             SSLParameters p=s.getSSLParameters();p.setEndpointIdentificationAlgorithm("HTTPS");s.setSSLParameters(p);s.startHandshake();
             RelayWebSocket w=new RelayWebSocket(s);
@@ -47,7 +47,35 @@ final class RelayWebSocket implements Closeable {
                 .digest((k+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.US_ASCII)));
             if(!accept.equals(headers.get("sec-websocket-accept")))throw new IOException("Invalid relay upgrade");
             return w;
-        }catch(GeneralSecurityException|RuntimeException|IOException e){try{if(s!=null)s.close();else raw.close();}catch(IOException ignored){}throw new IOException("Secure relay connection failed",e);}
+        }catch(GeneralSecurityException|RuntimeException|IOException e){try{if(s!=null)s.close();else if(raw!=null)raw.close();}catch(IOException ignored){}throw new IOException("Secure relay connection failed",e);}
+    }
+    /** Respect the platform HTTPS proxy where one is configured. */
+    private static Socket connectSocket(URI u,int port)throws IOException{
+        Proxy proxy=Proxy.NO_PROXY;
+        ProxySelector selector=ProxySelector.getDefault();
+        if(selector!=null){
+            List<Proxy> choices=selector.select(u);
+            if(choices!=null&&!choices.isEmpty())proxy=choices.get(0);
+        }
+        Socket raw=proxy.type()==Proxy.Type.SOCKS?new Socket(proxy):new Socket();
+        try{
+            if(proxy.type()==Proxy.Type.HTTP){
+                raw.connect(proxy.address(),12000);raw.setSoTimeout(12000);
+                String target=u.getHost()+":"+port;
+                raw.getOutputStream().write(("CONNECT "+target+" HTTP/1.1\r\nHost: "+target+"\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII));raw.getOutputStream().flush();
+                InputStream in=raw.getInputStream();ByteArrayOutputStream h=new ByteArrayOutputStream();
+                int state=0;
+                for(int i=0;i<8192&&state<4;i++){
+                    int b=in.read();if(b<0)throw new EOFException();h.write(b);
+                    state=(state==0&&b=='\r')?1:(state==1&&b=='\n')?2:
+                          (state==2&&b=='\r')?3:(state==3&&b=='\n')?4:0;
+                }
+                if(state!=4||!new String(h.toByteArray(),StandardCharsets.US_ASCII).matches("(?s)HTTP/1\\.[01] 200(?: .*|\\r.*)"))
+                    throw new IOException("HTTPS proxy refused tunnel");
+            }else raw.connect(new InetSocketAddress(u.getHost(),port),12000);
+            return raw;
+        }catch(IOException|RuntimeException e){try{raw.close();}catch(IOException ignored){}throw e;}
     }
     private String line()throws IOException{
         ByteArrayOutputStream b=new ByteArrayOutputStream();

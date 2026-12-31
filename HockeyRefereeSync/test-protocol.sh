@@ -66,3 +66,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/p
 java -cp build/protocol-test TimelineCornerTest
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/SharedEndTest.java
 java -cp build/protocol-test SharedEndTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/RelayWebSocket.java" tests/RelayProxyTest.java tests/InternetRelayLiveTest.java
+java -cp build/protocol-test uk.co.refereesync.RelayProxyTest

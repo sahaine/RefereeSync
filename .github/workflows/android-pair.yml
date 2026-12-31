@@ -37,6 +37,8 @@ jobs:
           ./build-apk.sh
           ./test-protocol.sh
           ./test-wifi-transport.sh
+      - name: Verify live encrypted Cloudflare relay
+        run: cd HockeyRefereeSync && timeout 75 java -cp build/protocol-test uk.co.refereesync.InternetRelayLiveTest
       - name: Build test instrumentation
         run: ./ci/android-test/build.sh
       - name: Run two installed Android apps
