@@ -17,7 +17,7 @@ s=open(sys.argv[1]).read().replace('<manifest ', '<manifest package="uk.co.refer
 s=s.replace('android:name=".MainActivity"','android:name="uk.co.refereesync.MainActivity"')
 open(sys.argv[2],'w').write(s)
 PY
-"$BT/aapt2" link -I "$ANDROID" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --version-code 15 --version-name 1.5-nearby -o "$OUT/base.apk"
+"$BT/aapt2" link -I "$ANDROID" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --version-code 16 --version-name 1.6-automatic -o "$OUT/base.apk"
 find app/src/main/java -name '*.java' > "$OUT/sources.txt"
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID:$BT/core-lambda-stubs.jar" -classpath "$PWD/libs/zxing-core-3.5.3.jar" -d "$OUT/classes" @"$OUT/sources.txt"
 java -m jdk.jartool/sun.tools.jar.Main cf "$OUT/classes.jar" -C "$OUT/classes" .

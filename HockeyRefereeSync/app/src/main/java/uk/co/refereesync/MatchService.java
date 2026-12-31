@@ -23,7 +23,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
     private volatile Consumer<ViewState> observer;
     private final java.util.concurrent.atomic.AtomicReference<ViewState> latest=new java.util.concurrent.atomic.AtomicReference<>();
     private final java.util.concurrent.atomic.AtomicBoolean posted=new java.util.concurrent.atomic.AtomicBoolean();
-    Session session;BluetoothLink bluetooth;WifiLink wifi;MatchTransport active;
+    Session session;BluetoothLink bluetooth;WifiLink wifi;NearbyLink nearby;MatchTransport active;
     private Outage outage;private JournalStore journal;private SharedPreferences prefs;
     private String fatal="",lastHealth="",lastCode="";
     private boolean foreground=false;
@@ -35,10 +35,11 @@ public final class MatchService extends Service implements MatchTransport.Listen
     public final class LocalBinder extends Binder { MatchService service(){return MatchService.this;} }
     public static final class ViewState {
         public final MatchState state;
-        public final boolean host,connected,ready,frozen,editable,simulation,usingWifi,reconnecting;
+        public final boolean host,connected,ready,frozen,editable,simulation,usingWifi,reconnecting,usingNearby;
         public final int pending,queueDepth;public final long rttMs,queueHighWater,queueMaxAgeMs,peerConfirmedRevision;
         public final String notice,health,transport,code,addresses,review,confirmation;
         public final java.util.List<LanDiscovery.Peer> peers;
+        public final java.util.List<NearbyLink.Candidate> nearbyPeers;
         ViewState(MatchService s){
             Session m=s.session;state=m==null||m.state==null?null:m.state.copy(s.now);
             peerConfirmedRevision=m==null?-1:m.peerConfirmedRevision();rttMs=m==null?-1:m.roundTripMs();queueDepth=s.active==null?0:s.active.queueDepth();
@@ -48,8 +49,10 @@ public final class MatchService extends Service implements MatchTransport.Listen
             frozen=m==null||m.frozen;editable=m!=null&&m.canEdit()&&m.reviewIntent()==null;pending=m==null?0:m.pendingCount();
             notice=!s.fatal.isEmpty()?s.fatal:m==null?"Starting":m.notice;
             health=m==null?"Starting":m.syncHealth();simulation=s.outage!=null&&s.outage.active();
-            reconnecting=s.retryScheduled;usingWifi=s.active==s.wifi;transport=s.active==null?"None":s.active.name();
-            confirmation=s.wifi==null?"":s.wifi.confirmationCode();
+            reconnecting=s.retryScheduled;usingNearby=s.active==s.nearby&&s.nearby!=null;usingWifi=s.active==s.wifi;transport=s.active==null?"None":s.active.name();
+            confirmation=s.active==s.nearby&&s.nearby!=null?s.nearby.confirmation():
+                s.wifi==null?"":s.wifi.confirmationCode();
+            nearbyPeers=s.nearby==null?java.util.Collections.emptyList():s.nearby.candidates();
             peers=s.wifi==null?java.util.Collections.emptyList():s.wifi.peers();
             code=s.wifi==null?"":s.wifi.pairingCode();addresses=code.isEmpty()?"":WifiLink.localAddresses();
         }
@@ -80,7 +83,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
     }
     public void metrics(Consumer<String> result){
         engine.post(()->{
-            String m="Transport: "+(active==null?"None":active.name())+"\nRTT: "+(session==null||session.roundTripMs()<0?"not measured":session.roundTripMs()+" ms")+
+            String m="Transport: "+(active==nearby&&nearby!=null?nearby.route():active==null?"None":active.name())+"\nRTT: "+(session==null||session.roundTripMs()<0?"not measured":session.roundTripMs()+" ms")+
                 "\nOutgoing queue: "+(active==null?0:active.queueDepth())+
                 "\nQueue high-water: "+(active==null?0:active.queueHighWater())+
                 "\nMaximum queued age: "+(active==null?0:active.queueMaxAgeMs())+" ms";
@@ -93,7 +96,8 @@ public final class MatchService extends Service implements MatchTransport.Listen
     private String signature(){
         Session m=session;if(m==null)return fatal;
         return fatal+"|"+m.displayFingerprint()+"|"+retryScheduled+"|"+
-            (wifi==null?"":wifi.pairingCode()+"|"+wifi.confirmationCode()+"|"+wifi.peers().size())+"|" +(outage!=null&&outage.active())+"|"+(active==wifi);
+            (wifi==null?"":wifi.pairingCode()+"|"+wifi.confirmationCode()+"|"+wifi.peers().size())+"|"+
+            (nearby==null?"":nearby.confirmation()+"|"+nearby.route()+"|"+nearby.candidateSignature())+"|" +(outage!=null&&outage.active())+"|"+(active==wifi);
     }
     // Optional in-process integration seam. The callback must only enqueue
     // work; never perform network I/O on the serial match engine.
@@ -162,7 +166,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         clearPrototypeMatch();
         journal=new JournalStore(new File(getFilesDir(),"journal-v1"));
         bluetooth=BluetoothAdapter.getDefaultAdapter()==null?null:new BluetoothLink(BluetoothAdapter.getDefaultAdapter(),this,engine);
-        wifi=new WifiLink(this,this,engine);active=bluetooth;
+        wifi=new WifiLink(this,this,engine);nearby=new NearbyLink(this,engine,this);active=null;
         try{
             JournalStore.Loaded loaded=journal.load();String saved=loaded==null?"":loaded.value;
             boolean fallback=loaded!=null&&loaded.fallback;
@@ -200,8 +204,9 @@ public final class MatchService extends Service implements MatchTransport.Listen
                 if(outage!=null)outage.tick();
                 String old=session.notice;
                 if(session.checkTimeouts()){
-                    if(active!=null)active.stop();if(outage!=null)outage.reset();
-                    closed("Connection timed out");
+                    if(outage!=null)outage.reset();
+                    if(active==nearby&&nearby!=null)nearby.recover();
+                    else {if(active!=null)active.stop();closed("Connection timed out");}
                 }
                 String code=wifi==null?"":wifi.pairingCode();
                 if(!old.equals(session.notice)||!session.syncHealth().equals(lastHealth)||!code.equals(lastCode))publish();
@@ -274,7 +279,20 @@ public final class MatchService extends Service implements MatchTransport.Listen
         // A fresh confirmation is required on every new connection.
         wifi.connect(ip,pin,true);
     }
-    void confirmLink(boolean yes){if(wifi!=null)wifi.confirmPair(yes);}
+    void confirmLink(boolean yes){
+        if(active==nearby&&nearby!=null)nearby.confirm(yes);
+        else if(wifi!=null)wifi.confirmPair(yes);
+    }
+    void startNearbyHost(){
+        if(!fatal.isEmpty())return;
+        stopLink();session=make(true);prefs.edit().remove("peer").apply();
+        active=nearby;save();nearby.host();
+    }
+    void findNearby(){
+        if(session.host)return;
+        stopLink();active=nearby;nearby.search();
+    }
+    void selectNearby(String key){if(active==nearby)nearby.select(key);}
     void listen(boolean useWifi){
         if(!session.host)return;stopLink();active=useWifi?wifi:bluetooth;
         if(active==null){session.notice="Bluetooth unavailable";return;}
@@ -303,7 +321,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
     @Override public void onDestroy(){
         if(engine!=null)engine.post(()->{
             engine.removeCallbacks(tick);
-            if(bluetooth!=null)bluetooth.destroy();if(wifi!=null)wifi.destroy();
+            if(bluetooth!=null)bluetooth.destroy();if(wifi!=null)wifi.destroy();if(nearby!=null)nearby.destroy();
             try{if(session!=null)session.disconnected();}catch(RuntimeException ignored){}
             thread.quitSafely();
         });

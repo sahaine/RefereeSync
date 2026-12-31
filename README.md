@@ -32,3 +32,31 @@ JVM TLS tests exercise acceptance, rejection and pin mismatch. The Android
 pairing workflow additionally tests installed apps with a network endpoint
 supplied by the test harness; it does not prove DNS-SD discovery across
 physical phones. Test discovery on the actual venue network before use.
+
+## 1.6 automatic nearby linking
+
+Start a match on one phone and find nearby matches on the other. When the
+six-digit code appears, compare it on both phones and accept on both. The
+normal screen does not expose network addresses, ports, passwords or the
+selected route. Android may ask for Nearby devices permission and permission
+to make the host discoverable. Declining leaves the local-network path
+available. On older Android versions, Bluetooth discovery may also require
+location permission.
+
+The automatic coordinator discovers local-network and Bluetooth Classic
+RFCOMM candidates, prefers a reachable local route and tries the radio route
+when needed. Both use the same application-level authenticated, encrypted
+handshake and short-code comparison. Bluetooth uses an insecure RFCOMM socket
+only as a byte carrier; match data is protected by the application handshake
+and AES-GCM, not by assuming the Bluetooth device name is trustworthy.
+Subsequent connections prove possession of the in-memory pairing secret and
+use fresh traffic keys. The guest backs off failed routes and can reconnect
+without a new code while both app sessions remain alive. A new app session
+requires a fresh link. Discovery is untrusted; matching codes must be checked.
+
+Android limits discoverability duration, background discovery and permissions.
+A fallback can only work if a usable candidate was discovered or remains
+discoverable and in range. Physical radio behaviour and venue network
+isolation still need field testing. The custom prototype cryptographic
+protocol needs an independent security review before production. Legacy
+manual paths remain under Advanced connection options for diagnostics.

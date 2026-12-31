@@ -1,0 +1,19 @@
+package uk.co.refereesync;
+
+import java.util.*;
+
+/** Deterministic route selection. A failed route is temporarily cooled down,
+ * never treated as proof that another peer is the same match. */
+final class TransportPolicy {
+    enum Route { LOCAL, RADIO }
+    static final class Option {
+        final String key;final Route route;final long failedAt;
+        Option(String key,Route route,long failedAt){this.key=key;this.route=route;this.failedAt=failedAt;}
+    }
+    static List<Option> rank(Collection<Option> options,long now){
+        ArrayList<Option> out=new ArrayList<>();
+        for(Option o:options)if(o.failedAt<0||now-o.failedAt>=10000)out.add(o);
+        out.sort(Comparator.comparing((Option o)->o.route).thenComparing(o->o.key));
+        return out;
+    }
+}

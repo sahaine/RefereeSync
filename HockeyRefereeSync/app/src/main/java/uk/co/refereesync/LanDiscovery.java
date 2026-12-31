@@ -34,7 +34,7 @@ final class LanDiscovery {
         stop();if(nsd==null)return;
         int g=generation;
         NsdServiceInfo info=new NsdServiceInfo();info.setServiceType(TYPE);
-        info.setServiceName("RefereeSync "+UUID.randomUUID().toString().substring(0,4));
+        info.setServiceName("RefereeSync "+pin.substring(0,4));
         info.setPort(port);info.setAttribute("v","1");info.setAttribute("pin",pin);
         registration=new NsdManager.RegistrationListener(){
             public void onServiceRegistered(NsdServiceInfo i){}
@@ -45,7 +45,8 @@ final class LanDiscovery {
         try{nsd.registerService(info,NsdManager.PROTOCOL_DNS_SD,registration);}
         catch(RuntimeException e){DiagLog.w("DISCOVERY","registration unavailable");}
     }
-    synchronized void search(){
+    synchronized void search(){search(38942);}
+    synchronized void search(int port){
         stop();if(nsd==null)return;
         final int g=generation;
         discovery=new NsdManager.DiscoveryListener(){
@@ -63,7 +64,7 @@ final class LanDiscovery {
                     public void onResolveFailed(NsdServiceInfo x,int e){DiagLog.w("DISCOVERY","resolve failed "+e);}
                     public void onServiceResolved(NsdServiceInfo x){
                         byte[] ver=x.getAttributes().get("v"),p=x.getAttributes().get("pin");
-                        if(ver==null||p==null||x.getPort()!=38942||!(x.getHost() instanceof Inet4Address))return;
+                        if(ver==null||p==null||x.getPort()!=port||!(x.getHost() instanceof Inet4Address))return;
                         String pin=new String(p,java.nio.charset.StandardCharsets.US_ASCII);
                         if(!new String(ver,java.nio.charset.StandardCharsets.US_ASCII).equals("1")||!pin.matches("[A-Fa-f0-9]{32}"))return;
                         synchronized(LanDiscovery.this){

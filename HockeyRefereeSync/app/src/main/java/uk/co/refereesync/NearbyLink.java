@@ -1,0 +1,266 @@
+package uk.co.refereesync;
+
+import android.annotation.SuppressLint;
+import android.bluetooth.*;
+import android.content.Context;
+import android.net.*;
+import android.os.*;
+import java.io.*;
+import java.net.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** Transport-independent nearby link. All control methods and listener callbacks
+ * run on the match engine handler; blocking I/O runs on worker threads. */
+@SuppressLint("MissingPermission")
+final class NearbyLink implements MatchTransport {
+    private static final int PORT=38943;
+    private final Context context;private final Handler engine;private final Listener listener;
+    private final LanDiscovery lan;private final NearbyRadio radio;
+    private final PairingGate gate=new PairingGate();
+    private final BoundedWriter writes=new BoundedWriter(128);
+    private final Map<String,Long> failures=new HashMap<>();
+    private final Map<String,BluetoothDevice> knownRadio=new TreeMap<>();
+    private final AtomicBoolean accepting=new AtomicBoolean();
+    private volatile int generation;
+    private volatile boolean hosting,searching,joining;
+    private volatile byte[] token,id;
+    private volatile Channel current;
+    private volatile Closeable pending;
+    private ServerSocket server;private BluetoothServerSocket btServer;
+    private int retry;
+    static final class Candidate {
+        final String key,label,ip,publicId;final BluetoothDevice device;
+        final TransportPolicy.Route route;
+        Candidate(String key,String label,String ip,String id,BluetoothDevice d,TransportPolicy.Route route){
+            this.key=key;this.label=label;this.ip=ip;publicId=id;device=d;this.route=route;
+        }
+    }
+    private static final class Channel {
+        final SecureFrames frames;final String route,key;
+        Channel(SecureFrames f,String r,String k){frames=f;route=r;key=k;}
+    }
+    NearbyLink(Context c,Handler h,Listener l){
+        context=c.getApplicationContext();engine=h;listener=l;
+        lan=new LanDiscovery(context,()->engine.post(this::discoveryChanged));
+        radio=new NearbyRadio(context,engine,this::discoveryChanged);
+    }
+    public String name(){return "Nearby";}
+    String route(){Channel c=current;return c==null?"None":c.route;}
+    String confirmation(){return gate.code();}
+    void confirm(boolean yes){gate.decide(yes);}
+    public int queueDepth(){return writes.depth();}
+    public long queueHighWater(){return writes.highWater();}
+    public long queueMaxAgeMs(){return writes.maxAgeMs();}
+    private static void close(Closeable c){if(c!=null)try{c.close();}catch(IOException ignored){}}
+    private static byte[] unhex(String s){try{return TlsChannel.unhex(s);}catch(IOException e){return null;}}
+    private static long now(){return SystemClock.elapsedRealtime();}
+    public void stop(){
+        synchronized(this){
+            generation++;hosting=false;searching=false;joining=false;retry++;
+            gate.decide(false);close(pending);pending=null;
+            Channel c=current;current=null;if(c!=null)close(c.frames);
+            close(server);server=null;close(btServer);btServer=null;
+            token=null;id=null;failures.clear();knownRadio.clear();writes.clear();
+        }
+        lan.stop();radio.stop();
+    }
+    public void destroy(){stop();writes.close();}
+    void host(){
+        stop();hosting=true;id=LinkHandshake.newId();final int g=generation;
+        final String publicId=TlsChannel.hex(id);
+        listener.status("Ready for a nearby link");
+        new Thread(()->{
+            try{
+                ServerSocket ss=new ServerSocket();ss.setReuseAddress(true);ss.bind(new InetSocketAddress(PORT),4);
+                synchronized(this){if(g!=generation){close(ss);return;}server=ss;}
+                engine.post(()->{if(g==generation&&hosting)lan.advertise(publicId,PORT);});
+                while(g==generation){Socket s=ss.accept();s.setSoTimeout(70000);incoming(g,s,s.getInputStream(),s.getOutputStream(),"Local network");}
+            }catch(Exception e){if(g==generation)DiagLog.w("NEARBY","Local listener unavailable");}
+        },"nearby-local-host").start();
+        new Thread(()->{
+            try{
+                BluetoothAdapter a=radio.adapter();if(a==null||!a.isEnabled())return;
+                BluetoothServerSocket ss=a.listenUsingInsecureRfcommWithServiceRecord(
+                    "RefereeSync "+publicId.substring(0,4),NearbyRadio.SERVICE);
+                synchronized(this){if(g!=generation){close(ss);return;}btServer=ss;}
+                while(g==generation){BluetoothSocket s=ss.accept();incoming(g,s,s.getInputStream(),s.getOutputStream(),"Nearby radio");}
+            }catch(Exception e){if(g==generation)DiagLog.w("NEARBY","Radio listener unavailable");}
+        },"nearby-radio-host").start();
+    }
+    private void incoming(int g,Closeable socket,InputStream in,OutputStream out,String route){
+        if(g!=generation||!accepting.compareAndSet(false,true)){close(socket);return;}
+        final byte[] previous=token,hostId=id;
+        synchronized(this){if(g!=generation){accepting.set(false);close(socket);return;}pending=socket;}
+        watchdog(g,socket);
+        new Thread(()->{
+            try{
+                LinkHandshake.Result r=LinkHandshake.host(in,out,socket,hostId,previous,gate,this::changed);
+                install(g,socket,r,previous,route,null);
+            }catch(Exception e){close(socket);DiagLog.w("NEARBY","Incoming link not established");
+                synchronized(this){if(pending==socket)pending=null;}accepting.set(false);}
+        },"nearby-host-handshake").start();
+    }
+    private void watchdog(int g,Closeable socket){
+        engine.postDelayed(()->{synchronized(this){if(g==generation&&pending==socket){close(socket);gate.decide(false);}}},75000);
+    }
+    private void changed(){engine.post(()->listener.status("Compare the linking code on both phones"));}
+    void search(){
+        stop();searching=true;final int g=generation;
+        listener.status("Finding nearby matches");startSearch(g);
+    }
+    private void startSearch(int g){
+        if(g!=generation||hosting||current!=null)return;
+        searching=true;lan.search(PORT);radio.search();discoveryChanged();
+    }
+    private List<Candidate> all(){
+        ArrayList<Candidate> out=new ArrayList<>();
+        for(LanDiscovery.Peer p:lan.peers())
+            out.add(new Candidate("W:"+p.pin,p.name,p.ip,p.pin,null,TransportPolicy.Route.LOCAL));
+        Map<String,BluetoothDevice> radios=new TreeMap<>(knownRadio);
+        for(BluetoothDevice d:radio.devices())try{radios.put(d.getAddress(),d);}catch(SecurityException ignored){}
+        for(BluetoothDevice d:radios.values())try{
+            String name=d.getName();if(name==null||name.isEmpty())name="Nearby match";
+            out.add(new Candidate("B:"+d.getAddress(),name,null,null,d,TransportPolicy.Route.RADIO));
+        }catch(SecurityException ignored){}
+        return out;
+    }
+    List<Candidate> candidates(){
+        if(!searching||token!=null)return Collections.emptyList();
+        List<Candidate> all=all();all.sort(Comparator.comparing((Candidate c)->c.route).thenComparing(c->c.key));
+        return all;
+    }
+    private void discoveryChanged(){
+        for(BluetoothDevice d:radio.devices())try{knownRadio.put(d.getAddress(),d);}catch(SecurityException ignored){}
+        if(!searching)return;
+        listener.status("Nearby matches updated");
+        final int g=generation;
+        // Give both discovery mechanisms time to report. A unique candidate
+        // can be linked without another selection; the code still needs approval.
+        engine.postDelayed(()->{
+            if(g!=generation||!searching||joining||current!=null)return;
+            if(token!=null){resume(g);return;}
+            List<Candidate> c=candidates();
+            ArrayList<TransportPolicy.Option> options=new ArrayList<>();
+            for(Candidate x:c)options.add(new TransportPolicy.Option(x.key,x.route,failures.getOrDefault(x.key,-1L)));
+            List<TransportPolicy.Option> ranked=TransportPolicy.rank(options,now());
+            boolean local=false;int localCount=0;
+            for(Candidate x:c)if(x.route==TransportPolicy.Route.LOCAL){local=true;localCount++;}
+            if(local&&localCount>1)return;
+            if(!local&&c.size()>1)return;
+            if(!ranked.isEmpty())for(Candidate x:c)if(x.key.equals(ranked.get(0).key)){join(x);return;}
+        },3500);
+    }
+    String candidateSignature(){
+        StringBuilder b=new StringBuilder();for(Candidate c:candidates())b.append(c.key).append('|');return b.toString();
+    }
+    void select(String key){for(Candidate c:candidates())if(c.key.equals(key)){join(c);return;}}
+    void join(Candidate c){
+        if(hosting||joining||current!=null)return;
+        if(token==null&&!searching)return;
+        joining=true;final int g=generation;final byte[] previous=token;
+        final byte[] expected=c.publicId==null?id:unhex(c.publicId);
+        listener.status(previous==null?"Preparing link":"Reconnecting");
+        new Thread(()->{
+            Closeable socket=null;boolean handshakeStarted=false;
+            try{
+                InputStream in;OutputStream out;
+                if(c.route==TransportPolicy.Route.LOCAL){
+                    Socket s=new Socket();socket=s;
+                    synchronized(this){if(g!=generation){close(s);return;}pending=s;}
+                    ConnectivityManager cm=(ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);
+                    Network wifi=null;
+                    if(cm!=null)for(Network n:cm.getAllNetworks()){
+                        NetworkCapabilities caps=cm.getNetworkCapabilities(n);
+                        if(caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)){wifi=n;break;}
+                    }
+                    if(wifi==null)throw new IOException("Local route unavailable");
+                    wifi.bindSocket(s);s.connect(new InetSocketAddress(InetAddress.getByAddress(LanAuth.parseIPv4(c.ip)),PORT),5000);
+                    s.setSoTimeout(70000);s.setTcpNoDelay(true);in=s.getInputStream();out=s.getOutputStream();
+                }else{
+                    BluetoothAdapter a=radio.adapter();if(a==null)throw new IOException("Radio unavailable");
+                    radio.cancelScan();
+                    BluetoothSocket s=c.device.createInsecureRfcommSocketToServiceRecord(NearbyRadio.SERVICE);
+                    socket=s;synchronized(this){if(g!=generation){close(s);return;}pending=s;}
+                    watchdog(g,s);s.connect();in=s.getInputStream();out=s.getOutputStream();
+                }
+                watchdog(g,socket);
+                handshakeStarted=true;
+                LinkHandshake.Result r=LinkHandshake.guest(in,out,socket,expected,previous,gate,this::changed);
+                install(g,socket,r,previous,c.route==TransportPolicy.Route.LOCAL?"Local network":"Nearby radio",c.key);
+            }catch(Exception e){
+                close(socket);DiagLog.w("NEARBY","Route attempt failed");
+                final boolean reachedPeer=handshakeStarted;
+                engine.post(()->{
+                    if(g!=generation)return;joining=false;failures.put(c.key,now());
+                    if(token==null&&reachedPeer){searching=false;lan.stop();radio.stop();listener.status("Link not confirmed. Find nearby matches to try again.");}
+                    else if(token==null){listener.status("Trying another available route");discoveryChanged();}
+                    else{listener.status("Reconnecting");resume(g);}
+                });
+            }finally{
+                final Closeable done=socket;synchronized(this){if(pending==done)pending=null;}
+            }
+        },"nearby-connect").start();
+    }
+    private void install(int g,Closeable socket,LinkHandshake.Result r,byte[] previous,String route,String key){
+        Channel c=new Channel(r.frames,route,key),old;
+        synchronized(this){
+            if(g!=generation||!Arrays.equals(previous,token)){close(c.frames);return;}
+            old=current;current=c;token=r.token;id=r.id;joining=false;searching=false;
+            if(pending==socket)pending=null;if(hosting)accepting.set(false);
+            if(socket instanceof Socket)try{((Socket)socket).setSoTimeout(0);}catch(SocketException ignored){}
+        }
+        if(old!=null)close(old.frames);
+        engine.post(()->{
+            if(g!=generation||current!=c)return;
+            if(old!=null)listener.closed("Link switched");
+            if(!hosting){
+                lan.stop();
+                engine.postDelayed(()->{if(g==generation&&current!=null){discoveryChanged();radio.stop();}},15000);
+            }
+            listener.opened("Nearby link","nearby");
+        });
+        try{
+            while(g==generation&&current==c){
+                String frame=c.frames.read();
+                engine.post(()->{if(g==generation&&current==c)listener.frame(frame);});
+            }
+        }catch(Exception ignored){}
+        finally{close(c.frames);engine.post(()->lost(g,c));}
+    }
+    private void lost(int g,Channel c){
+        synchronized(this){if(g!=generation||current!=c)return;current=null;}
+        if(!hosting&&c.key!=null)failures.put(c.key,now());
+        writes.clear();listener.closed("Link lost; reconnecting");
+        if(!hosting){searching=true;startSearch(g);scheduleResume(g);}
+    }
+    private void scheduleResume(int g){
+        int r=++retry;engine.postDelayed(()->{if(g==generation&&r==retry&&current==null&&token!=null){resume(g);if(current==null)scheduleResume(g);}},4000);
+    }
+    private void resume(int g){
+        if(g!=generation||hosting||token==null||current!=null||joining)return;
+        List<Candidate> cs=all();String target=TlsChannel.hex(id);
+        cs.removeIf(c->c.publicId!=null&&!c.publicId.equalsIgnoreCase(target));
+        ArrayList<TransportPolicy.Option> opts=new ArrayList<>();
+        for(Candidate c:cs)opts.add(new TransportPolicy.Option(c.key,c.route,failures.getOrDefault(c.key,-1L)));
+        List<TransportPolicy.Option> ranked=TransportPolicy.rank(opts,now());
+        if(ranked.isEmpty())return;
+        String key=ranked.get(0).key;for(Candidate c:cs)if(c.key.equals(key)){join(c);return;}
+    }
+    /** Timeout recovery without discarding the authenticated match identity. */
+    void recover(){
+        Channel c=current;if(c!=null){close(c.frames);lost(generation,c);}
+        else if(!hosting&&token!=null){searching=true;startSearch(generation);scheduleResume(generation);}
+    }
+    public void send(String frame){
+        Channel c=current;int g=generation;if(c==null)return;
+        Runnable task=()->{
+            if(g!=generation||current!=c)return;
+            try{c.frames.write(frame);}catch(IOException e){close(c.frames);engine.post(()->lost(g,c));}
+        };
+        boolean replace=frame.startsWith(Wire.pack("TIME")+".");
+        if(!(replace?writes.offerLatest(g+":TIME",task):writes.offer(task))){
+            close(c.frames);engine.post(()->lost(g,c));
+        }
+    }
+}

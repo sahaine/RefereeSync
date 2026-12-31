@@ -26,7 +26,9 @@ public final class MainActivity extends Activity {
     private TextView clock;
     private ScrollView scroll;
     private boolean wantWifiDetails=false,testsRunning=false,advanced=false;
-    private Runnable afterPermission;
+    private Runnable afterPermission,nearbyAction;
+    private boolean nearbyHost;
+    private static final int NEARBY_PERMISSION=31,DISCOVERABLE=32,ENABLE_NEARBY=33;
     private String shownCode="";
     private String shownConfirmation="";
     private AlertDialog pairingDialog;
@@ -98,13 +100,54 @@ public final class MainActivity extends Activity {
         }
         r.run();
     }
+    // Android may require an OS permission/discoverability prompt. The app
+    // never asks operators to choose a transport or type an address.
+    private void nearbyReady(){
+        Runnable r=nearbyAction;nearbyAction=null;if(r==null)return;
+        if(service!=null){r.run();return;}
+        ui.postDelayed(()->{if(!isFinishing()&&!isDestroyed()){
+            if(service!=null)r.run();else alert("Match service is not ready. Try again.");
+        }},700);
+    }
+    private void nearbyPermissionReady(){
+        BluetoothAdapter a=BluetoothAdapter.getDefaultAdapter();
+        try{
+            if(a!=null&&nearbyHost){
+                Intent i=new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
+                i.putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION,300);
+                startActivityForResult(i,DISCOVERABLE);return;
+            }
+            if(a!=null&&!a.isEnabled()){
+                startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE),ENABLE_NEARBY);return;
+            }
+        }catch(RuntimeException ignored){}
+        nearbyReady();
+    }
+    private void prepareNearby(boolean host,Runnable action){
+        nearbyHost=host;nearbyAction=action;
+        if(BluetoothAdapter.getDefaultAdapter()==null){nearbyReady();return;}
+        ArrayList<String> perms=new ArrayList<>();
+        if(Build.VERSION.SDK_INT>=31){
+            for(String p:new String[]{Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.BLUETOOTH_SCAN,
+                    Manifest.permission.BLUETOOTH_ADVERTISE})
+                if(checkSelfPermission(p)!=PackageManager.PERMISSION_GRANTED)perms.add(p);
+        }else if(!host&&checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)
+            perms.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        if(!perms.isEmpty())requestPermissions(perms.toArray(new String[0]),NEARBY_PERMISSION);
+        else nearbyPermissionReady();
+    }
     @Override public void onRequestPermissionsResult(int code,String[] p,int[] g){
         super.onRequestPermissionsResult(code,p,g);
+        if(code==NEARBY_PERMISSION){
+            boolean granted=g.length>0;for(int x:g)granted&=x==PackageManager.PERMISSION_GRANTED;
+            if(granted)nearbyPermissionReady();else nearbyReady();return;
+        }
         if(code==PERMISSION){Runnable r=afterPermission;afterPermission=null;
             if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED&&r!=null)bluetooth(r);else alert("Nearby devices permission is required.");}
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==DISCOVERABLE||code==ENABLE_NEARBY){nearbyReady();return;}
         if(code==LogViewer.SAVE_REQUEST){LogViewer.saveResult(this,result,data);return;}
         if(code==QR_SCAN){finishQrScan(result);return;}
         if(code==ENABLE){Runnable r=afterPermission;afterPermission=null;if(result==RESULT_OK&&r!=null)bluetooth(r);}
@@ -271,9 +314,10 @@ public final class MainActivity extends Activity {
         int old=scroll==null?0:scroll.getScrollY();scroll=new ScrollView(this);scroll.setBackgroundColor(0xfff1f4f6);
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(18),dp(16),dp(28));
         scroll.addView(body);setContentView(scroll);
-        body.addView(label("REFEREE SYNC LAB · 1.5 nearby linking",13,orange,true));body.addView(label("Hockey match",28,navy,true));
+        body.addView(label("REFEREE SYNC LAB · 1.6 automatic linking",13,orange,true));body.addView(label("Hockey match",28,navy,true));
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
         body.addView(label((view.connected?"● Linked":"○ Not linked") + (advanced?" · "+view.transport+" · "+view.notice:""),14,muted,false));
+        if(view.usingNearby&&!view.connected)body.addView(label(view.notice,14,muted,false));
         MatchState m=view.state;
         if(m!=null){
             gap(10);body.addView(label("HOME                      AWAY",12,muted,true));
@@ -303,20 +347,21 @@ public final class MainActivity extends Activity {
         }
         gap(12);body.addView(label("Link operators",19,navy,true));
         if(!view.host){
-            button("Find nearby matches",()->run(MatchService::discover,true),true);
-            for(LanDiscovery.Peer peer:view.peers){
-                button("Join "+peer.name,()->{
-                    if(view!=null&&view.state!=null)confirm("Join this match?","This replaces the local match.",()->run(s->s.joinDiscovered(peer.ip,peer.pin),true));
-                    else run(s->s.joinDiscovered(peer.ip,peer.pin),true);
+            button("Find nearby matches",()->prepareNearby(false,()->run(MatchService::findNearby,true)),true);
+            for(NearbyLink.Candidate peer:view.nearbyPeers){
+                button("Link to "+peer.label,()->{
+                    if(view!=null&&view.state!=null)confirm("Link to this match?","This replaces the local match.",
+                        ()->run(s->s.selectNearby(peer.key),true));
+                    else run(s->s.selectNearby(peer.key),true);
                 },true);
             }
         }
         button("Start match",()->{
-            Runnable start=()->run(MatchService::newAutoHost,true);
+            Runnable start=()->prepareNearby(true,()->run(MatchService::startNearbyHost,true));
             if(view!=null&&view.state!=null)confirm("Start a new match?","This replaces the local match.",start);
             else start.run();
         },true);
-        body.addView(label("Both phones must be on the same reachable Wi-Fi network. Compare the code on both phones; no typing is needed.",13,muted,false));
+        body.addView(label("Compare the linking code on both phones, then accept on both.",13,muted,false));
         if(view.host)button("Switch to join another match",this::switchToJoin,true);
         gap(12);button(advanced?"Hide advanced connection options":"Advanced connection options",()->{advanced=!advanced;render();},true);
         if(advanced){

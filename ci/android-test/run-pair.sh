@@ -90,6 +90,26 @@ b=$(sed -n 's/^INSTRUMENTATION_STATUS: linkCode=\([0-9]*\).*/\1/p' "$TMP/ag" | t
 grep -q 'result=PASS autohost' "$TMP/ah" && grep -q 'result=PASS autoguest' "$TMP/ag" || { echo "Automatic pairing failed"; exit 1; }
 unset pin a b
 echo "PASS: installed apps confirmed matching short codes and exchanged goals"
+# Transport-independent handshake on the installed apps. The test injects a
+# loopback route because the two emulator radios do not share a real LAN.
+"$ADB" -s emulator-5554 emu redir add tcp:38943:38943
+"$ADB" -s emulator-5554 shell am instrument -w -r -e role nearhost uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/nh" 2>&1 & host=$!
+nearid=""
+for i in $(seq 1 120); do
+ nearid=$(sed -n 's/^INSTRUMENTATION_STATUS: nearId=\([0-9A-F]*\).*/\1/p' "$TMP/nh" | tr -d '\r' | head -1)
+ [[ ${#nearid} == 32 ]] && break
+ if ! kill -0 "$host" 2>/dev/null; then echo "Nearby host failed"; exit 1; fi
+ sleep 2
+done
+[[ ${#nearid} == 32 ]] || { echo "Nearby host timed out"; exit 1; }
+timeout 240 "$ADB" -s emulator-5556 shell am instrument -w -r -e role nearguest -e id "$nearid" -e ip 10.0.2.2 uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/ng" 2>&1
+wait "$host" || true
+a=$(sed -n 's/^INSTRUMENTATION_STATUS: nearCode=\([0-9]*\).*/\1/p' "$TMP/nh" | tr -d '\r' | head -1)
+b=$(sed -n 's/^INSTRUMENTATION_STATUS: nearCode=\([0-9]*\).*/\1/p' "$TMP/ng" | tr -d '\r' | head -1)
+[[ ${#a} == 6 && "$a" == "$b" ]] || { echo "Nearby codes differ"; exit 1; }
+grep -q 'result=PASS nearhost' "$TMP/nh" && grep -q 'result=PASS nearguest' "$TMP/ng" || { echo "Nearby test failed"; exit 1; }
+unset nearid a b
+echo "PASS: nearby link, same operator code and bidirectional goals"
 for dev in emulator-5554 emulator-5556; do
  timeout 120 "$ADB" -s "$dev" shell am instrument -w -r -e role reset uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/reset" 2>&1
  grep -q 'result=PASS reset' "$TMP/reset" || { echo "Cold-start reset failed on $dev"; exit 1; }

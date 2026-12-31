@@ -158,6 +158,44 @@ public class PairTest extends Instrumentation {
     waitFor("cold start empty",()->empty());
     result.putString("result","PASS reset");finish(Activity.RESULT_OK,result);return;
    }
+   boolean nearHost="nearhost".equals(role),nearGuest="nearguest".equals(role);
+   if(nearHost||nearGuest){
+    if(nearHost){
+     engine(s->{call(s,"startNearbyHost",new Class[]{});return null;});
+     AtomicReference<String> id=new AtomicReference<>();
+     waitFor("nearby listener",()->{
+      byte[] v=(byte[])engine(s->{Object n=get(s,"nearby");return get(n,"server")==null?null:get(n,"id");});
+      if(v==null)return false;
+      StringBuilder h=new StringBuilder();for(byte b:v)h.append(String.format(java.util.Locale.US,"%02X",b&255));
+      id.set(h.toString());return true;
+     });
+     status("nearId",id.get());
+    }else{
+     String id=args.getString("id"),ip=args.getString("ip");
+     if(id==null||ip==null)throw new Exception("missing nearby endpoint");
+     engine(s->{call(s,"findNearby",new Class[]{});return null;});
+     ClassLoader loader=getTargetContext().getClassLoader();
+     Class<?> route=Class.forName("uk.co.refereesync.TransportPolicy$Route",true,loader);
+     Object local=java.lang.Enum.valueOf((Class)route,"LOCAL");
+     Class<?> cand=Class.forName("uk.co.refereesync.NearbyLink$Candidate",true,loader);
+     Constructor<?> ctor=cand.getDeclaredConstructor(String.class,String.class,String.class,String.class,
+         android.bluetooth.BluetoothDevice.class,route);ctor.setAccessible(true);
+     Object endpoint=ctor.newInstance("W:"+id,"Test match",ip,id,null,local);
+     engine(s->{call(get(s,"nearby"),"join",new Class[]{cand},endpoint);return null;});
+    }
+    AtomicReference<String> code=new AtomicReference<>();
+    waitFor("nearby code",()->{
+     String v=(String)engine(s->call(get(s,"nearby"),"confirmation",new Class[]{}));
+     if(v==null||!v.matches("[0-9]{6}"))return false;code.set(v);return true;
+    });
+    status("nearCode",code.get());
+    engine(s->{call(s,"confirmLink",new Class[]{boolean.class},true);return null;});
+    waitFor("nearby ready",()->ready());
+    if(nearHost){click("GOAL · Home");waitFor("guest score",()->score("B")==1);}
+    else{waitFor("host score",()->score("A")==1);click("GOAL · Away");waitFor("guest score",()->score("B")==1&&pending()==0);}
+    waitFor("both scores",()->score("A")==1&&score("B")==1);
+    Thread.sleep(2000);result.putString("result","PASS "+role);finish(Activity.RESULT_OK,result);return;
+   }
    boolean autoHost="autohost".equals(role),autoGuest="autoguest".equals(role);
    if(autoHost||autoGuest){
     if(autoHost){
