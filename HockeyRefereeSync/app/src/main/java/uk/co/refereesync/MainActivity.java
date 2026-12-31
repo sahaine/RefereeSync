@@ -501,8 +501,8 @@ public final class MainActivity extends Activity {
     private void timelineRow(String clockTime,String matchTime,String action,boolean header){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0,dp(4),0,dp(4));
-        String[] values={clockTime,matchTime,periodTime,action};
-        int[] weights={22,18,23,37};
+        String[] values={clockTime,matchTime,action};
+        int[] weights={25,25,50};
         for(int i=0;i<values.length;i++){
             TextView cell=label(values[i],header?12:13,header?muted:navy,header);
             cell.setPadding(0,0,dp(3),0);
