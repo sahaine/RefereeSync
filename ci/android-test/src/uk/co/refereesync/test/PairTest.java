@@ -80,8 +80,14 @@ public class PairTest extends Instrumentation {
    runOnMainSync(()->{try{
     View root=activity.getWindow().getDecorView();
     TextView countdown=(TextView)get(activity,"cornerClock");
-    ok.set(countdown!=null&&countdown.getVisibility()==View.VISIBLE&&countdown.getText().toString().contains("Short corner")&&
-      hasText(root,team+" Short corner awarded")&&hasText(root,"Clock Time")&&hasText(root,"Period Time"));
+    Object state=get(get(activity,"view"),"state");
+    Object corner=call(state,"activeCorner",new Class[]{});
+    String target=corner==null?"":(String)get(corner,"target");
+    // Slow emulator runs can legitimately outlast the 40-second countdown.
+    boolean expired=!target.isEmpty()&&System.currentTimeMillis()-Long.parseLong(target.split(":")[1])>=40000;
+    boolean correct=countdown!=null&&(expired?countdown.getVisibility()==View.GONE:
+        countdown.getVisibility()==View.VISIBLE&&countdown.getText().toString().contains("Short corner"));
+    ok.set(correct&&hasText(root,team+" Short corner awarded")&&hasText(root,"Clock Time")&&hasText(root,"Period Time"));
    }catch(Exception ignored){}});
    if(!ok.get())Thread.sleep(250);
   }
