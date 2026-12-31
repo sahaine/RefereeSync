@@ -385,6 +385,14 @@ public final class MainActivity extends Activity {
         b.setTextColor(enabled?Color.WHITE:muted);b.setBackground(bg(enabled?navy:0xffdce3e7,10));b.setEnabled(enabled);
         b.setOnClickListener(v->action.run());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(5);body.addView(b,p);
     }
+    private void shareMatchLog(){
+        if(view==null||view.state==null)return;
+        String report=MatchLogExport.text(view.state,view.health,view.pending);
+        Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT,"RefereeSync match log").putExtra(Intent.EXTRA_TEXT,report);
+        try{startActivity(Intent.createChooser(send,"Share match log"));}
+        catch(ActivityNotFoundException e){alert("No app is available to share the match log.");}
+    }
     private String periodText(MatchState m){
         return "Period "+m.period()+" / "+m.format()[0]+" · "+format(Math.max(0,m.periodEnd()-m.elapsed()))+" remaining";
     }
@@ -587,6 +595,7 @@ public final class MainActivity extends Activity {
             Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
             button("Undo last incident",()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null);
             gap(8);body.addView(label("Match log",18,navy,true));
+            button("Share match log",this::shareMatchLog,true);
             if(!m.clockEvents.isEmpty()){
                 body.addView(label("Clock history",14,muted,true));
                 for(int i=m.clockEvents.size()-1;i>=0;i--){

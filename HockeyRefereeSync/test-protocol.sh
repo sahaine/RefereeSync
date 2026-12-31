@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 mkdir -p build/protocol-test
 SRC=app/src/main/java/uk/co/refereesync
 java -m jdk.compiler/com.sun.tools.javac.Main -d build/protocol-test \
-  "$SRC/Wire.java" "$SRC/IncidentDetails.java" "$SRC/MatchState.java" "$SRC/Session.java" "$SRC/Outage.java" "$SRC/LanAuth.java" "$SRC/ScenarioSuite.java" "$SRC/PacketCodec.java" "$SRC/CompactFrames.java" "$SRC/StreamGuard.java" "$SRC/RetryBudget.java" "$SRC/TlsChannel.java" "$SRC/JournalStore.java" "$SRC/BoundedWriter.java" "$SRC/MatchStore.java" \
+  "$SRC/Wire.java" "$SRC/MatchLogExport.java" "$SRC/IncidentDetails.java" "$SRC/MatchState.java" "$SRC/Session.java" "$SRC/Outage.java" "$SRC/LanAuth.java" "$SRC/ScenarioSuite.java" "$SRC/PacketCodec.java" "$SRC/CompactFrames.java" "$SRC/StreamGuard.java" "$SRC/RetryBudget.java" "$SRC/TlsChannel.java" "$SRC/JournalStore.java" "$SRC/BoundedWriter.java" "$SRC/MatchStore.java" \
   tests/ProtocolTest.java tests/TcpIntegrationTest.java tests/ScenarioRunner.java tests/SocketFailureTest.java tests/BandwidthBenchmark.java tests/CodecTest.java tests/HardeningTest.java tests/DurableFaultTest.java tests/SecureChannel.java tests/ArchitectureTest.java tests/TlsIntegrationTest.java tests/TransferBenchmark.java tests/CompactFramesTest.java tests/CompactBenchmark.java tests/SafetyRegressionTest.java
 java -cp build/protocol-test SafetyRegressionTest
 java -cp build/protocol-test CompactFramesTest
@@ -55,3 +55,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/p
 java -cp build/protocol-test ReconnectTimingTest
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/PlayerPromptTest.java
 java -cp build/protocol-test PlayerPromptTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/MatchLogExportTest.java
+java -cp build/protocol-test MatchLogExportTest
