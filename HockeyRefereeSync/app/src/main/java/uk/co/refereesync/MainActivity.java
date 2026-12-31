@@ -462,13 +462,14 @@ public final class MainActivity extends Activity {
     }
     private void openScorer(String[] data){
         String id=data[0],kind=data[1],team=data[2];boolean card=!kind.equals("GOAL");
+        boolean timed=kind.equals("GREEN")||kind.equals("YELLOW");
         LinearLayout box=form();
         EditText player=number("Player number (0–999)");scorerNumber=player;player.setTag("scorer-number");
         box.setFocusableInTouchMode(true);box.addView(player);
-        EditText duration=number("Penalty seconds (0 = no timer)");
-        if(card){
-            duration.setText(kind.equals("GREEN")?"120":kind.equals("YELLOW")?"300":"0");
-            box.addView(duration);
+        EditText duration=number("Duration in seconds");duration.setTag("card-duration");
+        if(timed){
+            box.addView(label("Penalty duration (seconds)",14,muted,true));
+            duration.setText(kind.equals("GREEN")?"120":"300");box.addView(duration);
         }
         AlertDialog d=new AlertDialog.Builder(this)
             .setTitle((card?kind+" card":"Goal scorer")+" · "+(team.equals("A")?"Home":"Away"))
@@ -479,7 +480,8 @@ public final class MainActivity extends Activity {
         scorerDialog=d;scorerActive=data;
         Runnable save=()->{
             try{
-                long ms=card?Math.multiplyExact(Long.parseLong(duration.getText().toString()),1000L):0;
+                long ms=timed?Math.multiplyExact(Long.parseLong(duration.getText().toString()),1000L):0;
+                if(timed&&ms<=0){duration.setError("Enter a duration greater than zero");return;}
                 String target=IncidentDetails.annotation(id,player.getText().toString(),ms);
                 if(card)markCardSubmitted(id);
                 run(s->s.session.edit("ANNOTATE",team,target),false);d.dismiss();

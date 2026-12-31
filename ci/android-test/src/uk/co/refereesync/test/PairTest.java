@@ -98,7 +98,7 @@ public class PairTest extends Instrumentation {
   }
   if(!clicked.get())throw new Exception("UI button unavailable: "+label);
   if(label.startsWith("GOAL · ")||label.startsWith("GREEN · ")||label.startsWith("YELLOW · ")||label.startsWith("RED · "))
-   completePlayerPrompt(label.startsWith("GOAL"));
+   completePlayerPrompt(label.startsWith("GOAL"),label.startsWith("GREEN")||label.startsWith("YELLOW"));
   if(label.startsWith("Sub · "))completeSubstitution();
  }
  void completeSubstitution()throws Exception{
@@ -118,7 +118,7 @@ public class PairTest extends Instrumentation {
   AtomicReference<Object> ref=new AtomicReference<>();
   runOnMainSync(()->{try{ref.set(get(activity,"scorerDialog"));}catch(Exception ignored){}});return ref.get();
  }
- void completePlayerPrompt(boolean goal)throws Exception{
+ void completePlayerPrompt(boolean goal,boolean timed)throws Exception{
   Object d=null;
   for(int i=0;i<60&&d==null;i++){d=prompt();if(d==null)Thread.sleep(250);}
   if(d==null)throw new Exception("Player prompt did not appear");
@@ -133,7 +133,14 @@ public class PairTest extends Instrumentation {
   runOnMainSync(()->{
    try{
     if(goal)dialog.getButton(-2).performClick();
-    else {((EditText)get(activity,"scorerNumber")).setText("12");dialog.getButton(-1).performClick();}
+    else {
+     ((EditText)get(activity,"scorerNumber")).setText("12");
+     View duration=dialog.getWindow().getDecorView().findViewWithTag("card-duration");
+     if(timed&&duration==null)throw new Exception("Timed card duration missing");
+     if(!timed&&duration!=null)throw new Exception("Unexpected red-card duration");
+     if(timed)((EditText)duration).setText("180");
+     dialog.getButton(-1).performClick();
+    }
    }catch(Exception e){throw new RuntimeException(e);}
   });
  }
