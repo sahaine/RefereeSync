@@ -385,7 +385,7 @@ public final class ScenarioSuite {
         Pair.Node owner=guest?p.c:p.h;
         p.blackholeMask=3;owner.s.edit("GOAL","B","");Set<String> required=p.ids();
         p.tick(ms);p.drain();
-        if(ms<15000)check(p.h.s.connected&&p.c.s.connected,"premature timeout");
+        if(ms<4500)check(p.h.s.connected&&p.c.s.connected,"premature timeout");
         else check(!p.h.s.connected&&!p.c.s.connected,"late timeout");
         p.settleDisconnect();p.blackholeMask=0;p.connect();p.converged(required);
     }
@@ -523,7 +523,7 @@ public final class ScenarioSuite {
         for(boolean guest:new boolean[]{false,true}){
             for(int mode=0;mode<3;mode++){final int m=mode;final boolean g=guest;
                 s.test("reordered or missing delta mode="+m+" guest="+g,()->s.reorderedDeltas(g,m));}
-            for(int ms:new int[]{2999,3000,14999,15000,15001,60000}){final int t=ms;final boolean g=guest;
+            for(int ms:new int[]{1499,1500,4499,4500,4501,60000}){final int t=ms;final boolean g=guest;
                 s.test("heartbeat boundary ms="+t+" guest="+g,()->s.heartbeatBoundary(t,g));}
             for(int rounds:new int[]{2,5,12}){final int n=rounds;final boolean g=guest;
                 s.test("reconnect cycles="+n+" guest="+g,()->s.repeatedReconnect(n,g));}

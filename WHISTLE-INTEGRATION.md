@@ -124,3 +124,13 @@ with Wi-Fi disabled, Bluetooth enabled, then toggle Bluetooth off/on on the
 guest. Check for the Bluetooth badge, a fresh goal and matching scores.
 Also test Wi-Fi-to-Bluetooth fallback after discovery. Android permissions,
 discoverability and radio range can still prevent discovery.
+
+## Fast reconnect target (lab 2.4)
+
+Guest heartbeat: 1.5 s; silent-link timeout: 4.5 s (engine checks every
+250 ms). A reconnect is attempted immediately after loss when a known route
+exists, then checked every 750 ms. Failed routes cool down for 1.5 s.
+Authenticated Wi-Fi endpoints are retained in memory for fast retry. Initial
+pairing still allows time for operator confirmation. Android discovery,
+radio availability and OS scheduling can exceed the target; this is not a
+five-second guarantee. Faster heartbeats increase idle traffic versus 2.2.

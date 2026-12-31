@@ -458,7 +458,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 2.3",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 2.4",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -487,7 +487,7 @@ public final class MainActivity extends Activity {
                 button("Dismiss unrecorded tap",()->confirm("Dismiss tap?","This removes the saved unrecorded intent.",()->run(s->s.session.discardReview(),false)),true);
             }
             if(view.pending>0)body.addView(label(view.pending+" pending edit(s)",14,orange,true));
-            button("Start / pause clock",()->run(s->s.session.toggleClock(),false),view.clockAvailable);
+            button(m.clockButtonLabel(),()->run(s->s.session.toggleClock(),false),view.clockAvailable);
             if(m.canConfigure())button("Match format",this::configureFormat,!view.frozen&&(view.editable||view.connected&&view.ready));
             if(m.canAdvance())button("Next period",()->run(s->s.session.edit("PERIOD","A",Integer.toString(m.period()+1)),false),
                 !view.frozen&&(view.editable||view.connected&&view.ready));
@@ -567,4 +567,5 @@ public final class MainActivity extends Activity {
         if(old>0)scroll.post(()->scroll.scrollTo(0,old));
     }
 }
+
 

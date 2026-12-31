@@ -21,7 +21,7 @@ final class TransportPolicy {
     }
     static List<Option> rank(Collection<Option> options,long now){
         ArrayList<Option> out=new ArrayList<>();
-        for(Option o:options)if(o.failedAt<0||now-o.failedAt>=10000)out.add(o);
+        for(Option o:options)if(o.failedAt<0||now-o.failedAt>=1500)out.add(o);
         out.sort(Comparator.comparing((Option o)->o.route).thenComparing(o->o.key));
         return out;
     }

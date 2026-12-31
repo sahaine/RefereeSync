@@ -68,7 +68,7 @@ public final class NearbyProtocolTest {
         routes=Arrays.asList(new TransportPolicy.Option("local",TransportPolicy.Route.LOCAL,100),
             new TransportPolicy.Option("radio",TransportPolicy.Route.RADIO,-1));
         check(TransportPolicy.rank(routes,200).get(0).key.equals("radio"),"fallback after failure");
-        check(TransportPolicy.rank(routes,10100).get(0).key.equals("local"),"retry after cooldown");
+        check(TransportPolicy.rank(routes,1600).get(0).key.equals("local"),"retry after cooldown");
         System.out.println("PASS nearby code, encrypted frames, authenticated resume, rejection and route policy");
     }
 }

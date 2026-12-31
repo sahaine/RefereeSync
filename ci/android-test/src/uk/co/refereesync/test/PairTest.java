@@ -350,7 +350,7 @@ public class PairTest extends Instrumentation {
     sc.getMethod("observeAuthoritative",Consumer.class).invoke(service,observer);
     waitFor("host ready",()->ready());badge("Wi-Fi active match connection");
     badge("Master, holds incident edit control");noStartControls();status("stage","host ready");
-    click("Start / pause clock");waitFor("clock started",()->running());
+    click("Start clock");waitFor("clock started",()->running());
     click("GOAL · Home");waitFor("guest goal",()->score("B")==1);
     badge("Slave, does not hold incident edit control");
     waitFor("yellow card",()->cards("YELLOW","B")==1);
@@ -377,7 +377,7 @@ public class PairTest extends Instrumentation {
     badge("Slave, does not hold incident edit control");noStartControls();status("stage","guest ready; bad credentials rejected");
     waitFor("host clock started",()->running());
     waitFor("host goal",()->score("A")==1);
-    click("Start / pause clock");waitFor("guest clock paused",()->!running());
+    click("Pause clock");waitFor("guest clock paused",()->!running());
     badge("Master, holds incident edit control");
     click("GOAL · Away");waitFor("guest goal",()->score("B")==1);
     click("YELLOW · Away");waitFor("yellow confirmed",()->cards("YELLOW","B")==1&&pending()==0);

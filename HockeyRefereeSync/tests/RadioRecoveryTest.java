@@ -15,7 +15,7 @@ public final class RadioRecoveryTest {
    new TransportPolicy.Option("B:peer",TransportPolicy.Route.RADIO,-1),
    new TransportPolicy.Option("W:peer",TransportPolicy.Route.LOCAL,100));
   check(TransportPolicy.rank(options,101).get(0).key.equals("B:peer"),"Bluetooth fallback with Wi-Fi unavailable");
-  check(TransportPolicy.rank(options,10100).get(0).key.equals("W:peer"),"prefer Wi-Fi after recovery");
+  check(TransportPolicy.rank(options,1600).get(0).key.equals("W:peer"),"prefer Wi-Fi after recovery");
   System.out.println("PASS radio lifecycle decisions, cooldown reset and fallback ordering (not physical radios)");
  }
 }

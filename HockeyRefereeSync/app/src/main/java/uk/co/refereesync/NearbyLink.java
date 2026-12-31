@@ -21,6 +21,8 @@ final class NearbyLink implements MatchTransport {
     private final BoundedWriter writes=new BoundedWriter(128);
     private final Map<String,Long> failures=new HashMap<>();
     private final Map<String,BluetoothDevice> knownRadio=new TreeMap<>();
+    // Cache only authenticated local endpoints for fast reconnect.
+    private final Map<String,Candidate> knownLocal=new HashMap<>();
     private final AtomicBoolean accepting=new AtomicBoolean();
     private volatile int generation;
     private volatile boolean hosting,searching,joining;
@@ -96,7 +98,7 @@ final class NearbyLink implements MatchTransport {
                     if(g!=generation)return;
                     if(btServer==ended)btServer=null;
                     radioListening=false;
-                    if(hosting&&radio.available())engine.postDelayed(()->startRadioHost(g),3000);
+                    if(hosting&&radio.available())engine.postDelayed(()->startRadioHost(g),750);
                 });
             }
         },"nearby-radio-host").start();
@@ -133,7 +135,7 @@ final class NearbyLink implements MatchTransport {
             gate.decide(false);close(pending);pending=null;
             Channel c=current;current=null;if(c!=null)close(c.frames);
             close(server);server=null;close(btServer);btServer=null;
-            token=null;id=null;failures.clear();knownRadio.clear();writes.clear();
+            token=null;id=null;failures.clear();knownRadio.clear();knownLocal.clear();writes.clear();
         }
         unwatchAdapter();radioListening=false;lan.stop();radio.stop();
     }
@@ -166,7 +168,7 @@ final class NearbyLink implements MatchTransport {
         },"nearby-host-handshake").start();
     }
     private void watchdog(int g,Closeable socket){
-        engine.postDelayed(()->{synchronized(this){if(g==generation&&pending==socket){close(socket);gate.decide(false);}}},75000);
+        engine.postDelayed(()->{synchronized(this){if(g==generation&&pending==socket){close(socket);gate.decide(false);}}},token==null?75000:3500);
     }
     private void changed(){engine.post(()->listener.status("Compare the linking code on both phones"));}
     private void scheduleRadioStop(int g){
@@ -187,8 +189,14 @@ final class NearbyLink implements MatchTransport {
     }
     private List<Candidate> all(){
         ArrayList<Candidate> out=new ArrayList<>();
+        Map<String,Candidate> local=new TreeMap<>();
         for(LanDiscovery.Peer p:lan.peers())
-            out.add(new Candidate("W:"+p.pin,p.name,p.ip,p.pin,null,TransportPolicy.Route.LOCAL));
+            local.put(p.pin,new Candidate("W:"+p.pin,p.name,p.ip,p.pin,null,TransportPolicy.Route.LOCAL));
+        if(token!=null&&id!=null){
+            String peer=TlsChannel.hex(id);
+            Candidate saved=knownLocal.get(peer);if(saved!=null&&!local.containsKey(peer))local.put(peer,saved);
+        }
+        out.addAll(local.values());
         if(!radio.available())return out;
         Map<String,BluetoothDevice> radios=new TreeMap<>(knownRadio);
         for(BluetoothDevice d:radio.devices())try{radios.put(d.getAddress(),d);}catch(SecurityException ignored){}
@@ -205,6 +213,11 @@ final class NearbyLink implements MatchTransport {
     }
     private void discoveryChanged(){
         for(BluetoothDevice d:radio.devices())try{knownRadio.put(d.getAddress(),d);}catch(SecurityException ignored){}
+        if(token!=null&&id!=null){
+            String peer=TlsChannel.hex(id);
+            for(LanDiscovery.Peer p:lan.peers())if(peer.equalsIgnoreCase(p.pin))
+                knownLocal.put(peer,new Candidate("W:"+p.pin,p.name,p.ip,p.pin,null,TransportPolicy.Route.LOCAL));
+        }
         if(!searching)return;
         listener.status("Nearby matches updated");
         final int g=generation;
@@ -222,7 +235,7 @@ final class NearbyLink implements MatchTransport {
             if(local&&localCount>1)return;
             if(!local&&c.size()>1)return;
             if(!ranked.isEmpty())for(Candidate x:c)if(x.key.equals(ranked.get(0).key)){join(x);return;}
-        },3500);
+        },1500);
     }
     String candidateSignature(){
         StringBuilder b=new StringBuilder();for(Candidate c:candidates())b.append(c.key).append('|');return b.toString();
@@ -248,7 +261,7 @@ final class NearbyLink implements MatchTransport {
                         if(caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)){wifi=n;break;}
                     }
                     if(wifi==null)throw new IOException("Local route unavailable");
-                    wifi.bindSocket(s);s.connect(new InetSocketAddress(InetAddress.getByAddress(LanAuth.parseIPv4(c.ip)),PORT),5000);
+                    wifi.bindSocket(s);s.connect(new InetSocketAddress(InetAddress.getByAddress(LanAuth.parseIPv4(c.ip)),PORT),2000);
                     s.setSoTimeout(70000);s.setTcpNoDelay(true);in=s.getInputStream();out=s.getOutputStream();
                 }else{
                     BluetoothAdapter a=radio.adapter();if(a==null||!radio.available())throw new IOException("Radio unavailable");
@@ -260,6 +273,9 @@ final class NearbyLink implements MatchTransport {
                 watchdog(g,socket);
                 handshakeStarted=true;
                 LinkHandshake.Result r=LinkHandshake.guest(in,out,socket,expected,previous,gate,this::changed);
+                if(c.route==TransportPolicy.Route.LOCAL)engine.post(()->{
+                    if(g==generation)knownLocal.put(TlsChannel.hex(r.id),c);
+                });
                 install(g,socket,r,previous,c.route==TransportPolicy.Route.LOCAL?"Local network":"Nearby radio",c.key);
             }catch(Exception e){
                 close(socket);DiagLog.w("NEARBY","Route attempt failed");
@@ -305,10 +321,10 @@ final class NearbyLink implements MatchTransport {
         synchronized(this){if(g!=generation||current!=c)return;current=null;}
         if(!hosting&&c.key!=null)failures.put(c.key,now());
         writes.clear();listener.closed("Link lost; reconnecting");
-        if(!hosting){searching=true;startSearch(g);scheduleResume(g);}
+        if(!hosting){searching=true;startSearch(g);resume(g);scheduleResume(g);}
     }
     private void scheduleResume(int g){
-        int r=++retry;engine.postDelayed(()->{if(g==generation&&r==retry&&current==null&&token!=null){resume(g);if(current==null)scheduleResume(g);}},4000);
+        int r=++retry;engine.postDelayed(()->{if(g==generation&&r==retry&&current==null&&token!=null){resume(g);if(current==null)scheduleResume(g);}},750);
     }
     private void resume(int g){
         if(g!=generation||hosting||token==null||current!=null||joining)return;

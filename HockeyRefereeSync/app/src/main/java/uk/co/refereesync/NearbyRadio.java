@@ -38,7 +38,7 @@ final class NearbyRadio {
                     inspect(d,us.toArray(new ParcelUuid[0]));
                 }
             }else if(BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(a)&&searching){
-                handler.removeCallbacks(rescan);handler.postDelayed(rescan,12000);
+                handler.removeCallbacks(rescan);handler.postDelayed(rescan,1500);
             }
         }
     };

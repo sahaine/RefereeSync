@@ -28,7 +28,7 @@ public class CompactBenchmark {
         int full=PacketCodec.encode(delta).length+2,compact=hf.encode(delta).length+2;
         System.out.println("Example goal DELTA: v0.7="+full+" bytes; compact="+compact+" bytes; saved="+(full-compact)+" bytes.");
         bytes=frames=0;
-        for(int i=0;i<2400;i++){time+=3000;h.checkTimeouts();c.checkTimeouts();pump(h,c);}
+        for(int i=0;i<4800;i++){time+=1500;h.checkTimeouts();c.checkTimeouts();pump(h,c);}
         long oldBytes=0,oldFrames=0;
         for(int i=1;i<=2400;i++){
             for(int side=0;side<2;side++){
@@ -37,7 +37,7 @@ public class CompactBenchmark {
             }
         }
         System.out.println("Ideal idle 2h: v0.7 symmetric heartbeat="+oldFrames+" frames / "+oldBytes+
-            " application bytes; v0.8="+frames+" frames / "+bytes+" application bytes.");
+            " application bytes; v2.4="+frames+" frames / "+bytes+" application bytes.");
         bytes=frames=0;h.edit("GOAL","A","");pump(h,c);
         System.out.println("Confirmed host goal in v0.9: "+frames+" frames / "+bytes+
             " application bytes including durable ACK.");

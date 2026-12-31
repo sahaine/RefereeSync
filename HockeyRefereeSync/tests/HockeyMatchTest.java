@@ -24,6 +24,7 @@ public final class HockeyMatchTest {
   p.advance(60000);check(!p.h.state.running&&!p.c.state.running&&p.h.state.elapsed()==60000,"period auto stop");
   check(!p.h.clockAvailable()&&p.c.state.canAdvance(),"next period required");
   p.c.edit("PERIOD","A","2");p.pump();check(p.h.state.period()==2&&p.c.state.period()==2,"period synced");
+  check(p.h.state.clockButtonLabel().equals("Start clock"),"new period label");
   p.c.toggleClock();p.pump();check(p.h.state.running,"second period starts");
   p.advance(60000);check(!p.h.state.running&&p.h.state.elapsed()==120000&&!p.h.state.canAdvance(),"final period ends");
   String state=Wire.pack("STATE",p.h.state.encode());

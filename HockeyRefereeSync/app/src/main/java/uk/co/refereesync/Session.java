@@ -33,7 +33,7 @@ public final class Session {
     }
     private long offerEpoch=0, offerRevision=0, offerDeadline=0, pendingDeadline=0;
     private long lastRx=0,lastPing=0,pingSerial=0;
-    private static final long HEARTBEAT_MS=3000,LINK_TIMEOUT_MS=15000,REQUEST_TIMEOUT_MS=18000;
+    private static final long HEARTBEAT_MS=1500,LINK_TIMEOUT_MS=4500,REQUEST_TIMEOUT_MS=18000;
     private boolean revokeSent=false;
     private long pingSentAt=0,lastClockSync=0,rttMs=-1,clockSyncSerial=0;
     private long clockRequestRevision=-1,clockRequestDeadline=0;
@@ -150,7 +150,7 @@ public final class Session {
         peerConfirmedRevision=peerConfirmedEpoch=-1;
         lastRx=lastPing=lastClockSync=now.getAsLong();rttMs=-1;log("LINK_OPEN");
         notice="Connecting match state";
-        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"13",
+        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"14",
             state==null?"0":Long.toString(state.revision),state==null?"0":Integer.toString(state.log.size()),
             state==null?"":state.prefixProof(state.log.size()));
         persist.run();
@@ -349,7 +349,7 @@ public final class Session {
         if(type.equals("HELLO")){
             ready=false;
             if(recoveryHold){emit("ERROR","Recovered snapshot requires manual review.");return;}
-            if(f.length!=9||!"13".equals(f[5])){
+            if(f.length!=9||!"14".equals(f[5])){
                 ready=false;notice="Protocol version mismatch; update both phones";
                 emit("ERROR",notice);log("VERSION_MISMATCH");return;
             }

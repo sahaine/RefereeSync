@@ -28,7 +28,7 @@ public class SafetyRegressionTest {
         Session c=guest(local,Wire.pack(card.encode()));c.connected();c.receive(Wire.pack("STATE",m.encode()));
         check(c.quarantined&&c.pendingCount()==1&&c.state.log.get(0).kind.equals("RED"),"guest collision lost");
         Session h=new Session(true,()->now,x->{},()->{});h.state=m;h.connected();
-        h.receive(Wire.pack("HELLO",m.session,"2","","false","13","2","1",m.prefixProof(1)));
+        h.receive(Wire.pack("HELLO",m.session,"2","","false","14","2","1",m.prefixProof(1)));
         h.receive(Wire.pack("EDIT",m.session,"2",card.encode()));
         check(h.quarantined&&h.state.log.get(0).kind.equals("GOAL"),"host collision accepted");
     }
@@ -76,8 +76,8 @@ public class SafetyRegressionTest {
         long a=g.begin(old),b=g.begin(fresh);g.closeIfCurrent(a);g.clear(a);
         check(!fresh.closed&&g.current(b)&&!g.current(a),"stale writer closed new socket");
         g.closeIfCurrent(b);check(fresh.closed,"current socket not closed");
-        RetryBudget r=new RetryBudget();for(long d:new long[]{1000,2000,4000,8000,16000})check(r.nextDelayMs()==d,"backoff");
-        check(r.nextDelayMs()==-1&&r.nextDelayMs()==-1,"retry limit");r.reset();check(r.nextDelayMs()==1000,"sync reset");
+        RetryBudget r=new RetryBudget();for(long d:new long[]{750,1000,1500,2000,2000})check(r.nextDelayMs()==d,"backoff");
+        check(r.nextDelayMs()==-1&&r.nextDelayMs()==-1,"retry limit");r.reset();check(r.nextDelayMs()==750,"sync reset");
     }
     public static void main(String[] args)throws Exception{
         recovery();collisions();ack();pending();clock();fences();
