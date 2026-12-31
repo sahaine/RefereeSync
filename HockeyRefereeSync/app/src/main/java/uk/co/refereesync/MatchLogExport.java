@@ -53,8 +53,14 @@ public final class MatchLogExport {
             if(e.running&&e.pausedMs>=0)action+=" · paused for "+time(e.pausedMs);
             entries.add(entry(m,e.wallAt,e.at,action));
         }
+        // Player annotations enrich the original event in the display. The
+        // underlying immutable journal still retains the annotation for audit.
+        Map<String,String> annotations=new HashMap<>();
+        for(MatchState.Edit e:m.log)if(e.kind.equals("ANNOTATE"))
+            annotations.put(IncidentDetails.annotationId(e.target),IncidentDetails.annotatedPlayer(e.target));
         Map<String,MatchState.Edit> known=new HashMap<>();
         for(MatchState.Edit e:m.log){
+            if(e.kind.equals("ANNOTATE"))continue;
             String action;
             if(e.kind.equals("FORMAT"))action="Format "+e.target;
             else if(e.kind.equals("PERIOD"))action="Period "+e.target+" started";
@@ -63,14 +69,11 @@ public final class MatchLogExport {
                 action="Removed "+(original==null?"event":details(original));
             }else if(e.kind.equals("CORNER_END")){
                 action=team(e.team)+" Short corner taken";
-            }else if(e.kind.equals("ANNOTATE")){
-                MatchState.Edit original=known.get(IncidentDetails.annotationId(e.target));
-                action="Player details updated for "+(original==null?"event":team(original.team)+" "+original.kind);
-                String target=IncidentDetails.annotatedPlayer(e.target);
-                action+=IncidentDetails.display(original==null?"GOAL":original.kind,target);
-                long duration=IncidentDetails.penaltyMs(target);
-                if(duration>0)action+=" · penalty "+time(duration);
-            }else {known.put(e.id,e);action=details(e);}
+            }else {
+                MatchState.Edit display=annotations.containsKey(e.id)?
+                    new MatchState.Edit(e.id,e.kind,e.team,annotations.get(e.id),e.at,e.wallAt):e;
+                known.put(e.id,display);action=details(display);
+            }
             entries.add(entry(m,e.wallAt,e.at,action));
         }
         // Match time never advances during a pause; wall time breaks ties. Legacy
