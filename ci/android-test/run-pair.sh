@@ -15,7 +15,7 @@ cleanup() {
     for f in host guest ah ag nh ng field seed reset; do
       if [[ -f "$TMP/$f" ]]; then
         echo "--- $f"
-        grep -E '^INSTRUMENTATION_RESULT: result=|^INSTRUMENTATION_STATUS: (fieldStage|bindError)=' "$TMP/$f" | cut -c1-500 || true
+        grep -E '^INSTRUMENTATION_RESULT: result=|^INSTRUMENTATION_STATUS: (stage|fieldStage|bindError)=' "$TMP/$f" | cut -c1-500 || true
       fi
     done
   fi
@@ -79,7 +79,14 @@ else
  ip=10.0.2.2
 fi
 # Never print or upload the ephemeral pairing secret.
-timeout 240 "$ADB" -s emulator-5556 shell am instrument -w -r -e role guest -e code "$code" -e ip "$ip" uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/guest" 2>&1
+timeout 240 "$ADB" -s emulator-5556 shell am instrument -w -r -e role guest -e code "$code" -e ip "$ip" uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/guest" 2>&1 || {
+ unset code
+ for dev in emulator-5554 emulator-5556; do
+  echo "Android runtime errors on $dev:"
+  "$ADB" -s "$dev" logcat -d -s AndroidRuntime:E | tail -70 || true
+ done
+ echo "Guest instrumentation timed out or failed"; exit 1;
+}
 unset code
 # Kill the actual guest app process; host must lose the live match link.
 "$ADB" -s emulator-5556 shell am force-stop uk.co.refereesync.prototype

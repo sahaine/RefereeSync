@@ -23,6 +23,6 @@ android {
 }
 
 dependencies {
-    implementation files('../libs/zxing-core-3.5.3.jar')
+    implementation 'com.google.zxing:core:3.5.3'
     debugImplementation 'com.google.android.gms:play-services-wearable:20.0.1'
 }

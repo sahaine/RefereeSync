@@ -263,6 +263,7 @@ public class PairTest extends Instrumentation {
   return null;
  }
  void click(String label)throws Exception{
+  status("stage","click "+label);
   AtomicBoolean clicked=new AtomicBoolean(false);
   for(int i=0;i<30&&!clicked.get();i++){
    runOnMainSync(()->{
