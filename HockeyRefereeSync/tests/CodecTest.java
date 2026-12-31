@@ -13,7 +13,7 @@ public class CodecTest {
             Wire.pack("HELLO",state.session,"1","", "false","5"),
             Wire.pack("EDIT",state.session,"1",e.encode()),
             Wire.pack("DELTA",state.session,"1","1","E",e.encode()),
-            Wire.pack("DELTA",state.session,"1","2","C",Wire.pack("123456","true")),
+            Wire.pack("DELTA",state.session,"1","2","C",Wire.pack("123456","true","0","0")),
             Wire.pack("GRANT",state.session,"C","2","2"),
             Wire.pack("PING","12","2"),Wire.pack("SIM_BEGIN",UUID.randomUUID().toString(),"15")
         };

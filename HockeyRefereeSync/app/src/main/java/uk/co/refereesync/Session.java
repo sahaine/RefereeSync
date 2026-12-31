@@ -15,6 +15,7 @@ public final class Session {
     public boolean connected=false, ready=false, frozen=false, releasing=false, quarantined=false;
     public String notice="Not connected";
     private final LongSupplier now;
+    private final LongSupplier wall;
     private final Consumer<String> send;
     private final Runnable persist;
     private final Consumer<String> trace;
@@ -75,7 +76,10 @@ public final class Session {
         this(host,now,send,persist,s->{});
     }
     public Session(boolean host,LongSupplier now,Consumer<String> send,Runnable persist,Consumer<String> trace) {
-        this.host=host;this.now=now;this.send=send;this.persist=persist;this.trace=trace;
+        this(host,now,send,persist,trace,System::currentTimeMillis);
+    }
+    public Session(boolean host,LongSupplier now,Consumer<String> send,Runnable persist,Consumer<String> trace,LongSupplier wall) {
+        this.host=host;this.now=now;this.wall=wall;this.send=send;this.persist=persist;this.trace=trace;
         if(host)state=new MatchState(now);
         log("SESSION_CREATED");
     }
@@ -146,7 +150,7 @@ public final class Session {
         peerConfirmedRevision=peerConfirmedEpoch=-1;
         lastRx=lastPing=lastClockSync=now.getAsLong();rttMs=-1;log("LINK_OPEN");
         notice="Connecting match state";
-        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"10",
+        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"11",
             state==null?"0":Long.toString(state.revision),state==null?"0":Integer.toString(state.log.size()),
             state==null?"":state.prefixProof(state.log.size()));
         persist.run();
@@ -277,9 +281,13 @@ public final class Session {
     }
     private void setClock(boolean running){
         if(state.running==running)return;
-        state.toggleClock();state.revision++;state.recordClock(state.revision,state.elapsed(),state.running);notice=state.running?"Clock started":"Clock paused";log("CLOCK_TOGGLED");persist.run();
+        long wallNow=Math.max(0,Math.min(253402300799999L,wall.getAsLong()));
+        long pausedMs=running&&state.pauseWallMs>0?Math.max(0,Math.min(31536000000L,wallNow-state.pauseWallMs)):-1;
+        state.pauseWallMs=running?0:wallNow;
+        state.toggleClock();state.revision++;state.recordClock(state.revision,state.elapsed(),state.running,pausedMs);
+        notice=state.running?"Clock started":"Clock paused";log("CLOCK_TOGGLED");persist.run();
         if(ready)emit("DELTA",state.session,Long.toString(state.epoch),Long.toString(state.revision),"C",
-            Wire.pack(Long.toString(state.elapsed()),Boolean.toString(state.running)));
+            Wire.pack(Long.toString(state.elapsed()),Boolean.toString(state.running),Long.toString(pausedMs+1),Long.toString(state.pauseWallMs)));
     }
     private void sendState(){if(state!=null){persist.run();emit("STATE",state.encode());}}
     private void sendEditDelta(Edit e){
@@ -336,7 +344,7 @@ public final class Session {
         if(type.equals("HELLO")){
             ready=false;
             if(recoveryHold){emit("ERROR","Recovered snapshot requires manual review.");return;}
-            if(f.length!=9||!"10".equals(f[5])){
+            if(f.length!=9||!"11".equals(f[5])){
                 ready=false;notice="Protocol version mismatch; update both phones";
                 emit("ERROR",notice);log("VERSION_MISMATCH");return;
             }
@@ -496,10 +504,11 @@ public final class Session {
                     throw new IllegalArgumentException("Conflicting journal edit ID");
                 journal.removeIf(local->local.id.equals(e.id));
             }else if(f[4].equals("C")){
-                String[] clock=Wire.unpack(f[5]);if(clock.length!=2)throw new IllegalArgumentException("Clock delta");
-                long ms=Long.parseLong(clock[0]);if(ms<0||ms>86400000L)throw new IllegalArgumentException("Clock");
-                state.baseMs=ms;state.anchorMs=now.getAsLong();state.running=Boolean.parseBoolean(clock[1]);
-                state.recordClock(rev,ms,state.running);
+                String[] clock=Wire.unpack(f[5]);if(clock.length!=4||!(clock[1].equals("true")||clock[1].equals("false")))throw new IllegalArgumentException("Clock delta");
+                long ms=Long.parseLong(clock[0]),duration=Long.parseLong(clock[2])-1,pauseWall=Long.parseLong(clock[3]);
+                if(ms<0||ms>86400000L||duration < -1||duration>31536000000L||pauseWall<0||pauseWall>253402300799999L)throw new IllegalArgumentException("Clock");
+                state.baseMs=ms;state.anchorMs=now.getAsLong();state.running=Boolean.parseBoolean(clock[1]);state.pauseWallMs=pauseWall;
+                state.recordClock(rev,ms,state.running,duration);
             }else throw new IllegalArgumentException("Delta kind");
             state.revision=rev;notice=journal.isEmpty()?"Synced":"Sync pending";reconcileReview();
             log("DELTA_APPLIED kind="+f[4]);persist.run();acknowledge();return;

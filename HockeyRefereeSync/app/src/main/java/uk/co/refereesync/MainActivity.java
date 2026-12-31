@@ -365,6 +365,10 @@ public final class MainActivity extends Activity {
         b.setTextColor(enabled?Color.WHITE:muted);b.setBackground(bg(enabled?navy:0xffdce3e7,10));b.setEnabled(enabled);
         b.setOnClickListener(v->action.run());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(5);body.addView(b,p);
     }
+    private String formatPause(long ms){
+        long sec=ms/1000;return sec>=3600?String.format(Locale.UK,"%d:%02d:%02d",sec/3600,(sec/60)%60,sec%60):
+            String.format(Locale.UK,"%02d:%02d",sec/60,sec%60);
+    }
     private String format(long ms){long sec=ms/1000;return String.format(Locale.UK,"%02d:%02d",sec/60,sec%60);}
     private void render(){
         if(isFinishing())return;
@@ -412,6 +416,7 @@ public final class MainActivity extends Activity {
                 for(int i=m.clockEvents.size()-1;i>=0;i--){
                     MatchState.ClockEvent e=m.clockEvents.get(i);
                     String action=e.running?(i==0&&m.clockEventsDropped==0?"Clock started":"Clock resumed"):"Clock paused";
+                    if(e.running&&e.pausedMs>=0)action+=" · paused for "+formatPause(e.pausedMs);
                     body.addView(label(format(e.at)+" · "+action,14,navy,false));
                 }
                 if(m.clockEventsDropped>0)body.addView(label(m.clockEventsDropped+" older clock entries omitted",12,muted,false));

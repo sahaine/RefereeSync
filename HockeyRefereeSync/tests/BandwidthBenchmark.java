@@ -43,7 +43,7 @@ public class BandwidthBenchmark {
         String ping=Wire.pack("PING","1","100");
         row("Heartbeat",old(Wire.pack("PING","1")),compact(ping));
         MatchState m=new MatchState(()->0L);m.baseMs=123456;m.running=true;m.revision=1;
-        String clock=Wire.pack("DELTA",m.session,"1","1","C",Wire.pack("123456","true"));
+        String clock=Wire.pack("DELTA",m.session,"1","1","C",Wire.pack("123456","true","0","0"));
         row("Clock start/pause",old(Wire.pack("STATE",m.encode())),compact(clock));
         System.out.println("Application bytes only; excludes TCP/IP, Bluetooth, Wi-Fi, retransmissions and pairing.");
     }

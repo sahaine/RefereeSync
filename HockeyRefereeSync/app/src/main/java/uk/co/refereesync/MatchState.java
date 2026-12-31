@@ -7,37 +7,44 @@ import java.util.function.LongSupplier;
 public final class MatchState {
     public static final int MAX_EDITS=120, MAX_CLOCK_EVENTS=256;
     public static final class ClockEvent {
-        public final long revision,at; public final boolean running;
-        ClockEvent(long revision,long at,boolean running){
-            if(revision<0||at<0||at>86400000L)throw new IllegalArgumentException("Clock event");
-            this.revision=revision;this.at=at;this.running=running;
+        public final long revision,at,pausedMs; public final boolean running;
+        ClockEvent(long revision,long at,boolean running,long pausedMs){
+            if(revision<0||at<0||at>86400000L||pausedMs < -1||pausedMs>31536000000L)throw new IllegalArgumentException("Clock event");
+            this.revision=revision;this.at=at;this.running=running;this.pausedMs=pausedMs;
         }
     }
     public final ArrayList<ClockEvent> clockEvents=new ArrayList<>();
-    public long clockEventsDropped=0;
-    public void recordClock(long revision,long at,boolean running){
+    public long clockEventsDropped=0,pauseWallMs=0;
+    public void recordClock(long revision,long at,boolean running){recordClock(revision,at,running,-1);}
+    public void recordClock(long revision,long at,boolean running,long pausedMs){
         if(!clockEvents.isEmpty()&&clockEvents.get(clockEvents.size()-1).revision>=revision)
             throw new IllegalArgumentException("Clock event order");
         if(clockEvents.size()==MAX_CLOCK_EVENTS){clockEvents.remove(0);clockEventsDropped++;}
-        clockEvents.add(new ClockEvent(revision,at,running));
+        clockEvents.add(new ClockEvent(revision,at,running,pausedMs));
     }
     private String clockHistory(){
         String[] fields=new String[1+clockEvents.size()];
-        fields[0]=Long.toString(clockEventsDropped);
+        fields[0]=Wire.pack(Long.toString(clockEventsDropped),Long.toString(pauseWallMs));
         for(int i=0;i<clockEvents.size();i++){
             ClockEvent e=clockEvents.get(i);
-            fields[i+1]=Wire.pack(Long.toString(e.revision),Long.toString(e.at),Boolean.toString(e.running));
+            fields[i+1]=Wire.pack(Long.toString(e.revision),Long.toString(e.at),Boolean.toString(e.running),Long.toString(e.pausedMs));
         }
         return Wire.pack(fields);
     }
     private void restoreClockHistory(String raw){
         String[] fields=Wire.unpack(raw);
         if(fields.length<1||fields.length>MAX_CLOCK_EVENTS+1)throw new IllegalArgumentException("Clock history");
-        clockEventsDropped=Long.parseLong(fields[0]);if(clockEventsDropped<0)throw new IllegalArgumentException("Clock count");
+        // v1.8 stored only the dropped count; preserve its history without inventing durations.
+        if(fields[0].matches("[0-9]+"))clockEventsDropped=Long.parseLong(fields[0]);
+        else {
+            String[] meta=Wire.unpack(fields[0]);if(meta.length!=2)throw new IllegalArgumentException("Clock metadata");
+            clockEventsDropped=Long.parseLong(meta[0]);pauseWallMs=Long.parseLong(meta[1]);
+        }
+        if(clockEventsDropped<0||pauseWallMs<0||pauseWallMs>253402300799999L)throw new IllegalArgumentException("Clock count");
         for(int i=1;i<fields.length;i++){
             String[] f=Wire.unpack(fields[i]);
-            if(f.length!=3||!(f[2].equals("true")||f[2].equals("false")))throw new IllegalArgumentException("Clock event");
-            recordClock(Long.parseLong(f[0]),Long.parseLong(f[1]),Boolean.parseBoolean(f[2]));
+            if((f.length!=3&&f.length!=4)||!(f[2].equals("true")||f[2].equals("false")))throw new IllegalArgumentException("Clock event");
+            recordClock(Long.parseLong(f[0]),Long.parseLong(f[1]),Boolean.parseBoolean(f[2]),f.length==4?Long.parseLong(f[3]):-1);
         }
     }
     public static final class Edit {
