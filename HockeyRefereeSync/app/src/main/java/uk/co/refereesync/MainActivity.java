@@ -1012,8 +1012,6 @@ public final class MainActivity extends Activity {
         if(view.connectionRoute==ConnectionRoute.OTHER)body.addView(label("Other transport linked",14,muted,false));
         if((view.usingNearby||view.usingInternet)&&!view.connected){
             body.addView(label(view.notice,14,muted,false));
-            if(view.notice.contains("Location unavailable"))
-                button("Retry location discovery",()->run(MatchService::refreshDiscovery,true),true);
         }
         MatchState m=view.state;
         if(m!=null){

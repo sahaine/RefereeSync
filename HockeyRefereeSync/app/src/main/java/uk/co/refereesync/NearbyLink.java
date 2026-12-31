@@ -33,6 +33,8 @@ final class NearbyLink implements MatchTransport {
     private boolean relayAttempt; // engine thread only
     private volatile android.location.Location location;
     private Runnable cancelLocation=()->{};
+    private boolean locating,locationRetryScheduled;
+    private int locationFailures;
     private volatile String relayHostKey="";
     private final String initialGuestKey=RelayDiscovery.randomKey();
     private final Map<String,Candidate> online=new HashMap<>();
@@ -143,6 +145,7 @@ final class NearbyLink implements MatchTransport {
             close(relayWaiting);relayWaiting=null;close(relayProbe);relayProbe=null;relayAttempt=false;
             relayHostKey="";location=null;online.clear();
             cancelLocation.run();cancelLocation=()->{};
+            locating=false;locationRetryScheduled=false;locationFailures=0;
             Channel c=current;current=null;if(c!=null)close(c.frames);
             close(server);server=null;close(btServer);btServer=null;
             token=null;id=null;failures.clear();knownRadio.clear();knownLocal.clear();writes.clear();
@@ -165,21 +168,38 @@ final class NearbyLink implements MatchTransport {
         watchAdapter(g);startRadioHost(g);
         relayHostKey=RelayDiscovery.randomKey();
         startRelayHost(g,publicId,relayHostKey);
-        cancelLocation=RelayDiscovery.locate(context,engine,fix->{if(g==generation){location=fix;if(fix!=null)announce(g);}});
+        refreshLocation();
     }
+    /** Discovery is automatic. Never prompt for permission from a background retry. */
     void refreshLocation(){
-        int g=generation;cancelLocation.run();
+        if(locating||(!hosting&&!searching)||token!=null)return;
+        final int g=generation;
+        locating=true;
         cancelLocation=RelayDiscovery.locate(context,engine,fix->{
-            if(g!=generation)return;location=fix;
-            if(fix==null){listener.status("Location unavailable; Bluetooth and local Wi-Fi still work");return;}
+            if(g!=generation)return;
+            locating=false;location=fix;
+            if(fix==null){
+                scheduleLocationRetry(g);
+                return;
+            }
+            locationFailures=0;
             if(hosting)announce(g);else if(searching)searchRelay(g);
         });
+    }
+    private void scheduleLocationRetry(int g){
+        if(locationRetryScheduled||g!=generation||token!=null)return;
+        locationRetryScheduled=true;
+        long delay=Math.min(60000L,15000L<<Math.min(locationFailures++,2));
+        engine.postDelayed(()->{
+            if(g!=generation)return;
+            locationRetryScheduled=false;
+            if((hosting||searching)&&token==null&&!RelayDiscovery.usable(location))refreshLocation();
+        },delay);
     }
     private void announce(int g){
         if(g!=generation||!hosting||token!=null)return;
         if(!RelayDiscovery.usable(location)){
-            if(MainActivity.visible)refreshLocation();
-            else listener.status("Location unavailable; reopen the app to refresh discovery");
+            refreshLocation();
             return;
         }
         final android.location.Location fix=location;final String room=TlsChannel.hex(id),key=relayHostKey;
@@ -221,7 +241,8 @@ final class NearbyLink implements MatchTransport {
         },"relay-host").start();
     }
     private void searchRelay(int g){
-        if(g!=generation||hosting||!searching||token!=null||location==null)return;
+        if(g!=generation||hosting||!searching||token!=null)return;
+        if(!RelayDiscovery.usable(location)){refreshLocation();return;}
         final android.location.Location fix=location;
         new Thread(()->{
             ArrayList<Candidate> found=new ArrayList<>();
@@ -268,7 +289,7 @@ final class NearbyLink implements MatchTransport {
     void search(){
         stop();searching=true;final int g=generation;watchAdapter(g);
         listener.status("Finding nearby matches");startSearch(g);
-        cancelLocation=RelayDiscovery.locate(context,engine,fix->{if(g==generation){location=fix;if(fix!=null)searchRelay(g);else listener.status("Location unavailable; Bluetooth and local Wi-Fi still work");}});
+        refreshLocation();
     }
     private void startSearch(int g){
         if(g!=generation||hosting||current!=null)return;
