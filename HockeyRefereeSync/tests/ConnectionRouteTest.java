@@ -8,6 +8,8 @@ public final class ConnectionRouteTest {
         check(ConnectionRoute.of(true,"Wi-Fi LAN")==ConnectionRoute.WIFI);
         check(ConnectionRoute.of(true,"Nearby radio")==ConnectionRoute.BLUETOOTH);
         check(ConnectionRoute.of(true,"Bluetooth")==ConnectionRoute.BLUETOOTH);
+        check(ConnectionRoute.of(true,"Internet relay")==ConnectionRoute.INTERNET);
+        check(ConnectionRoute.of(false,"Internet relay")==ConnectionRoute.NONE);
         check(ConnectionRoute.of(true,"Unknown")==ConnectionRoute.OTHER);
         System.out.println("PASS connection indicator route mapping");
     }
