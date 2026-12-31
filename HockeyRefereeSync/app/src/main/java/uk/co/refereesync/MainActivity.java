@@ -680,7 +680,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 5.0",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 5.1",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -697,7 +697,8 @@ public final class MainActivity extends Activity {
         MatchState m=view.state;
         if(m!=null){
             boolean enabled=view.review.isEmpty()&&(view.editable||(view.connected&&view.ready&&!view.frozen));
-            if(view.notice.equals("Other phone ended sharing; this match is independent"))
+            if(view.notice.equals("Other phone ended sharing; this match is independent")||
+               view.notice.equals("Working independently; current match retained"))
                 body.addView(label(view.notice,15,orange,true));
             boolean master=(view.host?"H":"C").equals(m.owner);
             LinearLayout roleRow=new LinearLayout(this);
@@ -786,8 +787,10 @@ public final class MainActivity extends Activity {
             }
             body.addView(label("Compare the linking code on both phones, then accept on both.",13,muted,false));
         }
-        gap(12);button(advanced?"Hide advanced connection options":"Advanced connection options",()->{advanced=!advanced;render();},true);
-        if(advanced){
+        if(!view.independent){
+            gap(12);button(advanced?"Hide advanced connection options":"Advanced connection options",()->{advanced=!advanced;render();},true);
+        }
+        if(advanced&&!view.independent){
         if(view.state==null){
         button("Start new host match (Bluetooth)",()->host(false,true),true);
         button("Start new host match (Wi-Fi)",()->host(true,true),true);
@@ -806,7 +809,10 @@ public final class MainActivity extends Activity {
         button("Android Bluetooth settings",()->startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)),true);
         }
         button("Disconnect transport",()->run(MatchService::end,false),view.connected||view.reconnecting);
-        button("Work independently (new local copy)",()->confirm("Work independently?","This creates a separate match; changes will not merge automatically.",()->run(MatchService::independent,false)),m!=null);
+        if(m!=null&&!view.independent)
+            button("Work independently",()->confirm("Work independently?",
+                "Disconnect and keep this match and all recorded events on this phone. Further changes will not sync.",
+                ()->run(MatchService::independent,false)),view.canIndependent);
         if(SHOW_DIAGNOSTICS){
         gap(10);body.addView(label("Diagnostics",19,navy,true));
         button("Simulate connection drop",()->new AlertDialog.Builder(this).setTitle("Drop duration")

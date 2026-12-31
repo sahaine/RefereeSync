@@ -32,6 +32,11 @@ public final class SharedEndTest {
   r.h.requestSharedEnd();r.hc.clear();
   for(int n=0;n<9;n++){r.now+=1000;r.h.receive(Wire.pack("PONG","0","0"));r.h.checkTimeouts();}
   check(r.h.sharedEndDisposition()==0&&r.h.canEndShared(),"lost request times out safely");
+  MatchState original=p.c.state,local=original.detach(()->p.now);
+  check(local.session.equals(original.session)&&local.log.size()==original.log.size()&&
+        local.score("A")==original.score("A")&&local.owner.equals("H")&&local.epoch>original.epoch,
+        "detach preserves match identity and events");
+  check(local.prefixProof(local.log.size()).equals(original.prefixProof(original.log.size())),"same event journal");
   System.out.println("PASS shared end, both master roles, revision guard, pending edits, timeout and wire codec");
  }
 }

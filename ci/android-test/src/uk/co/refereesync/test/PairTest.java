@@ -468,8 +468,8 @@ public class PairTest extends Instrumentation {
     }else{
      waitMs=20000;waitFor("peer continues independently",()->(Boolean)engine(s->{
       Object session=get(s,"session"),state=get(session,"state");
-      return state!=null&&!originalMatch.equals(get(state,"session"))&&
-        (Boolean)get(session,"host")&&!(Boolean)get(session,"connected");
+      return state!=null&&originalMatch.equals(get(state,"session"))&&
+        (Boolean)get(s,"independentMode")&&(Boolean)get(session,"host")&&!(Boolean)get(session,"connected");
      }));
      checkIndependentScore();
     }

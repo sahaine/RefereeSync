@@ -151,6 +151,9 @@ public final class Session {
     public boolean canEdit(){return state!=null&&!frozen&&!quarantined&&!recoveryHold&&((host&&state.owner.equals("H"))||(!host&&state.owner.equals("C")));}
     public String owner(){return state==null?"None":state.owner.equals("H")?"Host":"Guest";}
     public int pendingCount(){return journal.size();}
+    public boolean hasUnresolvedWork(){
+        return pending!=null||!journal.isEmpty()||reviewIntent!=null||clockIntent!=null||releasing||quarantined||recoveryHold;
+    }
     private void emit(String... f){
         // RELEASED must be durable before the peer can acquire control.
         if(f[0].equals("RELEASED"))persist.run();

@@ -29,6 +29,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
     private SharedPreferences fieldPrefs;
     private String fatal="",lastHealth="",lastCode="";
     private boolean foreground=false;
+    private boolean independentMode=false;
     private volatile boolean taskClosing=false;
     private int retryToken=0;
     private final RetryBudget retryBudget=new RetryBudget();
@@ -39,7 +40,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
     public static final class ViewState {
         public final MatchState state;
         final ConnectionRoute connectionRoute;
-        final boolean clockAvailable,canEndShared;
+        final boolean clockAvailable,canEndShared,independent,canIndependent;
         public final boolean host,connected,ready,frozen,editable,simulation,usingWifi,reconnecting,usingNearby;
         public final int pending,queueDepth;public final long rttMs,queueHighWater,queueMaxAgeMs,peerConfirmedRevision;
         public final String notice,health,transport,code,addresses,review,confirmation;
@@ -51,6 +52,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
             queueHighWater=s.active==null?0:s.active.queueHighWater();queueMaxAgeMs=s.active==null?0:s.active.queueMaxAgeMs();
             review=m==null||m.reviewIntent()==null?"":m.reviewIntent().kind+" · "+MatchState.teamMark(m.reviewIntent().team);
             clockAvailable=m!=null&&m.clockAvailable();canEndShared=m!=null&&m.canEndShared();
+            independent=s.independentMode;canIndependent=m!=null&&m.state!=null&&!m.hasUnresolvedWork();
             host=m!=null&&m.host;connected=m!=null&&m.connected;ready=m!=null&&m.ready;
             frozen=m==null||m.frozen;editable=m!=null&&m.canEdit()&&m.reviewIntent()==null;pending=m==null?0:m.pendingCount();
             notice=!s.fatal.isEmpty()?s.fatal:m==null?"Starting":m.notice;
@@ -204,7 +206,8 @@ public final class MatchService extends Service implements MatchTransport.Listen
         fieldRun.restore(fieldPrefs.getString("state",""));
         // Lab prototype: a newly created service starts a fresh match.
         // An already-running foreground service keeps its active match.
-        clearPrototypeMatch();
+        independentMode=prefs.getBoolean("keepIndependent",false);
+        if(!independentMode)clearPrototypeMatch();
         journal=new JournalStore(new File(getFilesDir(),"journal-v1"));
         bluetooth=BluetoothAdapter.getDefaultAdapter()==null?null:new BluetoothLink(BluetoothAdapter.getDefaultAdapter(),this,engine);
         wifi=new WifiLink(this,this,engine);nearby=new NearbyLink(this,engine,this);active=null;
@@ -279,7 +282,8 @@ public final class MatchService extends Service implements MatchTransport.Listen
         engine.postDelayed(()->{
             if(session!=current||taskClosing)return;
             if(disposition==1){
-                independent();session.notice="Other phone ended sharing; this match is independent";
+                independent();
+                if(independentMode)session.notice="Other phone ended sharing; this match is independent";
             }else {
                 newJoin();session.notice="Shared match ended; other phone continues independently";
             }
@@ -323,6 +327,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         if(outage!=null)outage.reset();if(active!=null)active.stop();session.disconnected();
     }
     void newHost(boolean useWifi){
+        independentMode=false;prefs.edit().remove("keepIndependent").commit();
         if(!fatal.isEmpty())return;
         stopLink();session=make(true);prefs.edit().remove("peer").apply();
         active=useWifi?wifi:bluetooth;save();
@@ -330,6 +335,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         session.notice="Listening";if(useWifi)wifi.listen();else bluetooth.listen();
     }
     void newAutoHost(){
+        independentMode=false;prefs.edit().remove("keepIndependent").commit();
         if(!fatal.isEmpty())return;
         stopLink();session=make(true);prefs.edit().remove("peer").apply();
         active=wifi;save();session.notice="Advertising nearby match";wifi.listen(true);
@@ -349,6 +355,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         else if(wifi!=null)wifi.confirmPair(yes);
     }
     void startNearbyHost(){
+        independentMode=false;prefs.edit().remove("keepIndependent").commit();
         if(!fatal.isEmpty())return;
         stopLink();session=make(true);prefs.edit().remove("peer").apply();
         active=nearby;save();nearby.host();
@@ -359,7 +366,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
     }
     void selectNearby(String key){if(active==nearby)nearby.select(key);}
     void listen(boolean useWifi){
-        if(!session.host)return;stopLink();active=useWifi?wifi:bluetooth;
+        if(independentMode||!session.host)return;stopLink();active=useWifi?wifi:bluetooth;
         if(active==null){session.notice="Bluetooth unavailable";return;}
         session.notice="Listening";if(useWifi)wifi.listen();else bluetooth.listen();
     }
@@ -370,6 +377,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         if(session.host||bluetooth==null)return;stopLink();active=bluetooth;session.notice="Connecting";retryDevice=d;bluetooth.connect(d);
     }
     void newJoin(){
+        independentMode=false;prefs.edit().remove("keepIndependent").commit();
         stopLink();session=make(false);prefs.edit().remove("peer").apply();save();
     }
     void end(){
@@ -379,11 +387,11 @@ public final class MatchService extends Service implements MatchTransport.Listen
     void simulate(int seconds){if(outage!=null&&session.connected&&session.ready)outage.begin(seconds);}
     void independent(){
         if(session.state==null)return;
-        MatchState copy=session.state.copy(now);stopLink();session=make(true);
-        copy.session=UUID.randomUUID().toString();copy.owner="H";copy.epoch=1;
-        // Keep the revision high enough for the retained clock-history revisions.
-        // The new session ID separates the independent copy from the old link.
-        session.state=copy;session.notice="Independent local copy";prefs.edit().remove("peer").apply();save();
+        if(session.hasUnresolvedWork()){session.notice="Resolve pending changes before working independently";return;}
+        MatchState local=session.state.detach(now);
+        stopLink();active=null;session=make(true);session.state=local;
+        independentMode=true;session.notice="Working independently; current match retained";
+        prefs.edit().remove("peer").putBoolean("keepIndependent",true).commit();save();
     }
     /** Removing the app from Recents is an explicit end to this lab link.
      * Merely going Home or locking the screen still keeps the foreground link.

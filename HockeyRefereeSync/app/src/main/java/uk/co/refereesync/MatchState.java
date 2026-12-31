@@ -233,4 +233,8 @@ public final class MatchState {
         return m;
     }
     public MatchState copy(LongSupplier clock){return decode(encode(),clock);}
+    /** Detach the same match from its peer. Keep identity, events and clock history. */
+    public MatchState detach(LongSupplier clock){
+        MatchState local=copy(clock);local.owner="H";local.epoch++;local.revision++;return local;
+    }
 }
