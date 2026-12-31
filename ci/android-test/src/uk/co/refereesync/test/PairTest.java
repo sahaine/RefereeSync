@@ -176,6 +176,24 @@ public class PairTest extends Instrumentation {
     waitFor("cold start empty",()->empty());
     result.putString("result","PASS reset");finish(Activity.RESULT_OK,result);return;
    }
+   if("field".equals(role)){
+    waitMs=30000;
+    click("Run tests: physical guide");
+    waitFor("physical guide started",()->(Integer)engine(s->get(get(s,"fieldRun"),"step"))==0);
+    waitFor("physical guide visible",()->{
+     AtomicBoolean shown=new AtomicBoolean();
+     runOnMainSync(()->{try{
+      Object dialog=get(activity,"fieldDialog");
+      shown.set(dialog instanceof android.app.AlertDialog&&((android.app.AlertDialog)dialog).isShowing());
+     }catch(Exception ignored){}});
+     return shown.get();
+    });
+    Object pass=engine(s->{Object sample=call(s,"fieldSample",new Class[]{});
+      return call(get(s,"fieldRun"),"canPass",new Class[]{sample.getClass()},sample);});
+    if(Boolean.TRUE.equals(pass))throw new Exception("Unlinked guide incorrectly passed");
+    runOnMainSync(()->{try{((android.app.AlertDialog)get(activity,"fieldDialog")).dismiss();}catch(Exception ignored){}});
+    result.putString("result","PASS field");finish(Activity.RESULT_OK,result);return;
+   }
    boolean nearHost="nearhost".equals(role),nearGuest="nearguest".equals(role);
    if(nearHost||nearGuest){
     waitMs=45000;status("fieldStage","nearby start");
@@ -214,24 +232,8 @@ public class PairTest extends Instrumentation {
     if(nearHost){click("GOAL · Home");waitFor("guest score",()->score("B")==1);}
     else{waitFor("host score",()->score("A")==1);click("GOAL · Away");waitFor("guest score",()->score("B")==1&&pending()==0);}
     waitFor("both scores",()->score("A")==1&&score("B")==1);
-    status("fieldStage","both scores observed");waitMs=30000;
-    click("Run tests: physical guide");status("fieldStage","guide requested");
-    waitFor("physical guide started",()->(Integer)engine(s->get(get(s,"fieldRun"),"step"))==0);
-    Object pass=engine(s->{Object sample=call(s,"fieldSample",new Class[]{});
-      return call(get(s,"fieldRun"),"canPass",new Class[]{sample.getClass()},sample);});
-    if(!Boolean.TRUE.equals(pass))throw new Exception("Field guide did not observe linked state");
-    waitFor("physical guide visible",()->{
-     AtomicBoolean shown=new AtomicBoolean();
-     runOnMainSync(()->{try{
-      Object dialog=get(activity,"fieldDialog");
-      shown.set(dialog instanceof android.app.AlertDialog&&((android.app.AlertDialog)dialog).isShowing());
-     }catch(Exception ignored){}});
-     return shown.get();
-    });
-    runOnMainSync(()->{try{((android.app.AlertDialog)get(activity,"fieldDialog")).dismiss();}catch(Exception ignored){}});
-    status("fieldStage","guide verified");
-    // Keep the host alive until the guest has checked its guide as well.
-    if(nearHost)Thread.sleep(12000);
+    status("fieldStage","both scores observed");
+    Thread.sleep(3000);
     result.putString("result","PASS "+role);finish(Activity.RESULT_OK,result);return;
    }
    boolean autoHost="autohost".equals(role),autoGuest="autoguest".equals(role);

@@ -39,6 +39,7 @@ boot emulator-5556
 for dev in emulator-5554 emulator-5556; do
  "$ADB" -s "$dev" install -r HockeyRefereeSync/build/RefereeSyncLab-debug.apk
  "$ADB" -s "$dev" install -r ci/android-test/out/test.apk
+ "$ADB" -s "$dev" shell pm grant uk.co.refereesync.prototype android.permission.POST_NOTIFICATIONS || true
 done
 ip=$("$ADB" -s emulator-5554 shell ip -4 addr show wlan0 | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | tr -d '\r' | head -1)
 [[ "$ip" =~ ^[0-9.]+$ ]] || { echo "Host Wi-Fi address unavailable"; exit 1; }
@@ -109,7 +110,10 @@ timeout 150 "$ADB" -s emulator-5556 shell am instrument -w -r -e role nearguest 
 wait "$host" || true
 a=$(sed -n 's/^INSTRUMENTATION_STATUS: nearCode=\([0-9]*\).*/\1/p' "$TMP/nh" | tr -d '\r' | head -1)
 b=$(sed -n 's/^INSTRUMENTATION_STATUS: nearCode=\([0-9]*\).*/\1/p' "$TMP/ng" | tr -d '\r' | head -1)
-[[ ${#a} == 6 && "$a" == "$b" ]] || { echo "Nearby codes differ"; exit 1; }
+[[ ${#a} == 6 && "$a" == "$b" ]] || {
+ grep -E '^INSTRUMENTATION_(RESULT: result=|STATUS: fieldStage=)' "$TMP/nh" "$TMP/ng" | cut -c1-350 || true
+ echo "Nearby codes missing or differ (values withheld)"; exit 1;
+}
 grep -q 'result=PASS nearhost' "$TMP/nh" && grep -q 'result=PASS nearguest' "$TMP/ng" || {
  grep -E '^INSTRUMENTATION_RESULT: result=' "$TMP/nh" "$TMP/ng" | cut -c1-350 || true
  grep -E '^INSTRUMENTATION_STATUS: fieldStage=' "$TMP/nh" "$TMP/ng" | cut -c1-350 || true
@@ -117,6 +121,17 @@ grep -q 'result=PASS nearhost' "$TMP/nh" && grep -q 'result=PASS nearguest' "$TM
 }
 unset nearid a b
 echo "PASS: nearby link, same operator code and bidirectional goals"
+# Exercise the physical guide independently of the radio/connection timing.
+"$ADB" -s emulator-5554 shell am force-stop uk.co.refereesync.prototype
+timeout 60 "$ADB" -s emulator-5554 shell am instrument -w -r -e role field uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/field" 2>&1 || {
+ grep -E '^INSTRUMENTATION_RESULT: result=' "$TMP/field" | cut -c1-350 || true
+ echo "Physical guide instrumentation timed out"; exit 1;
+}
+grep -q 'result=PASS field' "$TMP/field" || {
+ grep -E '^INSTRUMENTATION_RESULT: result=' "$TMP/field" | cut -c1-350 || true
+ echo "Physical guide failed"; exit 1;
+}
+echo "PASS: physical guide visible and unlinked state cannot pass"
 for dev in emulator-5554 emulator-5556; do
  "$ADB" -s "$dev" shell am force-stop uk.co.refereesync.prototype
  timeout 55 "$ADB" -s "$dev" shell am instrument -w -r -e role reset uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/reset" 2>&1 || {
