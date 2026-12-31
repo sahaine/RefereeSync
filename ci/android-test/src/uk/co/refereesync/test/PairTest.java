@@ -37,6 +37,7 @@ public class PairTest extends Instrumentation {
  }
  void status(String key,String value){Bundle b=new Bundle();b.putString(key,value);sendStatus(0,b);}
  boolean ready()throws Exception{return (Boolean)engine(s->get(get(s,"session"),"ready"));}
+ boolean connected()throws Exception{return (Boolean)engine(s->get(get(s,"session"),"connected"));}
  int score(String team)throws Exception{return (Integer)engine(s->{Object st=get(get(s,"session"),"state");return st==null?0:call(st,"score",new Class[]{String.class},team);});}
  boolean running()throws Exception{return (Boolean)engine(s->{Object st=get(get(s,"session"),"state");return st!=null&&((Boolean)get(st,"running"));});}
  int cards(String kind,String team)throws Exception{return (Integer)engine(s->{
@@ -495,6 +496,12 @@ public class PairTest extends Instrumentation {
     click("Short corner · Home");
     waitFor("home short corner",()->cards("SHORT_CORNER","A")==1&&confirmed());
     cornerVisible("Home");
+    // The runner force-stops the guest process after its instrumentation ends.
+    // This is a real Android process death, not a simulated transport drop.
+    long stopWatch=SystemClock.elapsedRealtime();waitMs=15000;
+    waitFor("force-stopped peer disconnected",()->!connected());
+    badge("Wi-Fi not carrying match");
+    status("stage","peer disconnected within "+(SystemClock.elapsedRealtime()-stopWatch)+"ms");
     status("stage","host confirmed final score, card removal and integration projection");
    }else{
     String code=args.getString("code"),ip=args.getString("ip");
@@ -523,7 +530,7 @@ public class PairTest extends Instrumentation {
     waitFor("away short corner",()->cards("SHORT_CORNER","B")==1&&pending()==0);
     waitFor("home short corner synced",()->cards("SHORT_CORNER","A")==1);
     cornerVisible("Home");
-    Thread.sleep(6000);status("stage","guest confirmed reconnect, clock and card undo");
+    status("stage","guest confirmed reconnect, clock and card undo");
    }
    result.putString("result","PASS "+(host?"host":"guest")+" score "+score("A")+":"+score("B"));
    finish(Activity.RESULT_OK,result);

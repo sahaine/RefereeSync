@@ -29,6 +29,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
     private SharedPreferences fieldPrefs;
     private String fatal="",lastHealth="",lastCode="";
     private boolean foreground=false;
+    private volatile boolean taskClosing=false;
     private int retryToken=0;
     private final RetryBudget retryBudget=new RetryBudget();
     private boolean retryScheduled=false;
@@ -257,6 +258,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         engine.postDelayed(this,250);
     }};
     @Override public void opened(String name,String address){
+        if(taskClosing){if(active!=null)active.stop();return;}
         retryScheduled=false;retryToken++;
         if(session.connected){try{session.disconnected();}catch(RuntimeException e){fatal="Storage failure; editing paused";publish();return;}}
         if(session.host&&active==bluetooth){
@@ -268,6 +270,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         publish();
     }
     @Override public void frame(String frame){
+        if(taskClosing)return;
         try{if(outage==null||!outage.consume(frame))session.receive(frame);
             if(!session.host&&session.ready&&!session.quarantined)retryBudget.reset();
         }
@@ -278,6 +281,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         if(session!=null&&!session.connected){session.notice=stage;publish();}
     }
     @Override public void closed(String reason){
+        if(taskClosing)return;
         if(outage!=null)outage.reset();
         try{session.disconnected();session.notice=reason;}catch(RuntimeException e){fatal="Storage failure; editing paused";}
         if(fatal.isEmpty()&&!session.host&&(retryDevice!=null||!retryIp.isEmpty())&&!retryScheduled){
@@ -359,6 +363,20 @@ public final class MatchService extends Service implements MatchTransport.Listen
         MatchState copy=session.state.copy(now);stopLink();session=make(true);
         copy.session=UUID.randomUUID().toString();copy.owner="H";copy.epoch=1;copy.revision=0;
         session.state=copy;session.notice="Independent local copy";prefs.edit().remove("peer").apply();save();
+    }
+    /** Removing the app from Recents is an explicit end to this lab link.
+     * Merely going Home or locking the screen still keeps the foreground link.
+     * Close transports on the serial engine and suppress late reconnect callbacks. */
+    @Override public void onTaskRemoved(Intent rootIntent){
+        taskClosing=true;
+        if(engine!=null)engine.post(()->{
+            try{
+                if(session!=null){stopLink();session.notice="App closed; connection stopped";save();}
+            }catch(RuntimeException e){DiagLog.e("SERVICE","Task removal save failed");}
+            ui.post(()->{stopForeground(STOP_FOREGROUND_REMOVE);foreground=false;stopSelf();});
+        });
+        else {stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
+        super.onTaskRemoved(rootIntent);
     }
     @Override public void onDestroy(){
         if(engine!=null)engine.post(()->{

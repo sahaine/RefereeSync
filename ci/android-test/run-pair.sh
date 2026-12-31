@@ -68,6 +68,8 @@ fi
 # Never print or upload the ephemeral pairing secret.
 timeout 240 "$ADB" -s emulator-5556 shell am instrument -w -r -e role guest -e code "$code" -e ip "$ip" uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/guest" 2>&1
 unset code
+# Kill the actual guest app process; host must lose the live match link.
+"$ADB" -s emulator-5556 shell am force-stop uk.co.refereesync.prototype
 wait "$host" || true
 grep -E 'INSTRUMENTATION_(RESULT|CODE):| WIFI ' "$TMP/host" "$TMP/guest" | tr -d '\r' || true
 grep -q 'result=PASS host' "$TMP/host" && grep -q 'result=PASS guest' "$TMP/guest" || { echo "Two-device test failed"; exit 1; }
