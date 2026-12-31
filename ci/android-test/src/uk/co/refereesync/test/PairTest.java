@@ -99,6 +99,20 @@ public class PairTest extends Instrumentation {
   if(!clicked.get())throw new Exception("UI button unavailable: "+label);
   if(label.startsWith("GOAL · ")||label.startsWith("GREEN · ")||label.startsWith("YELLOW · ")||label.startsWith("RED · "))
    completePlayerPrompt(label.startsWith("GOAL"));
+  if(label.startsWith("Sub · "))completeSubstitution();
+ }
+ void completeSubstitution()throws Exception{
+  AtomicReference<Object> ref=new AtomicReference<>();
+  for(int i=0;i<60&&ref.get()==null;i++){
+   runOnMainSync(()->{try{ref.set(get(activity,"subDialog"));}catch(Exception ignored){}});
+   if(ref.get()==null)Thread.sleep(250);
+  }
+  if(ref.get()==null)throw new Exception("Substitution dialog missing");
+  android.app.AlertDialog d=(android.app.AlertDialog)ref.get();
+  runOnMainSync(()->{try{
+   ((EditText)get(activity,"subOff")).setText("12");((EditText)get(activity,"subOn")).setText("15");
+   d.getButton(-1).performClick();
+  }catch(Exception e){throw new RuntimeException(e);}});
  }
  Object prompt()throws Exception{
   AtomicReference<Object> ref=new AtomicReference<>();
@@ -383,6 +397,7 @@ public class PairTest extends Instrumentation {
     waitFor("guest clock paused on host",()->!running());
     waitFor("card undone",()->cards("YELLOW","B")==0);
     click("GOAL · Home");waitFor("second goal",()->score("A")==2);
+    click("Sub · Home");waitFor("home substitution",()->cards("SUB","A")==1);
     waitFor("peer confirmation",()->confirmed());
     waitFor("integration projection",()->{
      Object snap=projection.get();if(snap==null)return false;

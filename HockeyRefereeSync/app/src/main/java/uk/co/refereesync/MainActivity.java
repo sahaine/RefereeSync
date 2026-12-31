@@ -504,36 +504,22 @@ public final class MainActivity extends Activity {
         });
         d.show();
     }
-    private void playerIncident(){
+    private AlertDialog subDialog;
+    private EditText subOff,subOn;
+    private void substitution(String team){
         LinearLayout box=form();
-        Spinner kind=choices(new String[]{"GOAL","GREEN","YELLOW","RED","SUB"});
-        Spinner team=choices(new String[]{"Home","Away"});
-        EditText player=number("Player number / off"),on=number("Player on (substitution)"),
-            seconds=number("Penalty seconds (0 = no timer)");
-        box.addView(kind);box.addView(team);box.addView(player);box.addView(on);box.addView(seconds);
-        on.setVisibility(View.GONE);seconds.setVisibility(View.GONE);
-        kind.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-            public void onNothingSelected(AdapterView<?> a){}
-            public void onItemSelected(AdapterView<?> a,View v,int pos,long id){
-                on.setVisibility(pos==4?View.VISIBLE:View.GONE);
-                seconds.setVisibility(pos>=1&&pos<=3?View.VISIBLE:View.GONE);
-                seconds.setText(pos==1?"120":pos==2?"300":"0");
-            }
-        });
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("Record player incident").setView(box)
+        subOff=number("Player off");subOn=number("Player on");box.addView(subOff);box.addView(subOn);
+        AlertDialog d=new AlertDialog.Builder(this)
+            .setTitle("Substitution · "+(team.equals("A")?"Home":"Away")).setView(box)
             .setPositiveButton("Record",null).setNegativeButton("Cancel",null).create();
+        subDialog=d;
         d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{
-            String k=kind.getSelectedItem().toString(),t=team.getSelectedItemPosition()==0?"A":"B";
             try{
-                String n=player.getText().toString(),target;
-                if(k.equals("SUB"))target=IncidentDetails.substitution(n,on.getText().toString());
-                else {
-                    long ms=k.equals("GOAL")?0:Math.multiplyExact(Long.parseLong(seconds.getText().toString()),1000L);
-                    target=IncidentDetails.player(n,ms);
-                }
-                run(s->s.session.edit(k,t,target),false);d.dismiss();
-            }catch(RuntimeException e){player.setError(e.getMessage()==null?"Check player and duration":e.getMessage());}
-        }));d.show();
+                String target=IncidentDetails.substitution(subOff.getText().toString(),subOn.getText().toString());
+                run(s->s.session.edit("SUB",team,target),false);d.dismiss();
+            }catch(RuntimeException e){subOn.setError("Enter two different player numbers");}
+        }));
+        d.setOnDismissListener(x->{subDialog=null;subOff=null;subOn=null;});d.show();
     }
     private String formatPause(long ms){
         long sec=ms/1000;return sec>=3600?String.format(Locale.UK,"%d:%02d:%02d",sec/3600,(sec/60)%60,sec%60):
@@ -593,7 +579,8 @@ public final class MainActivity extends Activity {
                 for(String team:new String[]{"A","B"})
                     button(kind+" · "+(team.equals("A")?"Home":"Away"),()->quickIncident(kind,team),enabled);
             }
-            button("Player incident / substitution",this::playerIncident,enabled);
+            for(String team:new String[]{"A","B"})
+                button("Sub · "+(team.equals("A")?"Home":"Away"),()->substitution(team),enabled);
             penaltyClock=label(penaltyText(m),14,muted,false);body.addView(penaltyClock);
             Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
             button("Undo last incident",()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null);
