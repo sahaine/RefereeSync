@@ -49,6 +49,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         public final java.util.List<NearbyLink.Candidate> nearbyPeers;
         ViewState(MatchService s){
             Session m=s.session;state=m==null||m.state==null?null:m.state.copy(s.now);
+            actionText=s.actionText;actionId=s.actionId;actionAt=s.actionAt;
             peerConfirmedRevision=m==null?-1:m.peerConfirmedRevision();rttMs=m==null?-1:m.roundTripMs();queueDepth=s.active==null?0:s.active.queueDepth();
             queueHighWater=s.active==null?0:s.active.queueHighWater();queueMaxAgeMs=s.active==null?0:s.active.queueMaxAgeMs();
             review=m==null||m.reviewIntent()==null?"":m.reviewIntent().kind+" · "+MatchState.teamMark(m.reviewIntent().team);
