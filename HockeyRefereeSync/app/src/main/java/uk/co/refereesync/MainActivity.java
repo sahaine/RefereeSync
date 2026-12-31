@@ -457,7 +457,7 @@ public final class MainActivity extends Activity {
         if(v!=null&&!text.contentEquals(v.getText()))v.setText(text);
     }
     private String linkText(){
-        return (view.connected?"● Linked":"○ Not linked")+(advanced?" · "+view.transport+" · "+view.notice:"");
+        return view.transport+" · "+view.notice;
     }
     private String healthText(){
         return "Sync: "+view.health+" · Rev "+view.state.revision;
@@ -655,7 +655,7 @@ public final class MainActivity extends Activity {
         if(fieldOpen)button("Go to physical guide",()->{
             if(fieldAnchor!=null)scroll.post(()->scroll.scrollTo(0,fieldAnchor.getTop()));
         },true);
-        if(view.state==null||advanced){
+        if(advanced){
             linkLine=label(linkText(),14,muted,false);body.addView(linkLine);
         }
         if(view.state==null)body.addView(new ConnectionBadge(this,view.connectionRoute,true));
