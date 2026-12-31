@@ -209,10 +209,12 @@ public class PairTest extends Instrumentation {
    if(goalRow.getParent()!=parent||parent.indexOfChild(undo)>=parent.indexOfChild(goalRow))
       throw new Exception("Undo must be the first event control");
    View penalty=(View)get(activity,"penaltyClock"),total=(View)get(activity,"totalClock");
-   if(penalty==null||total==null||penalty.getParent()!=parent||total.getParent()==parent)
-     throw new Exception("Penalty must remain in match body; total must be pinned in header");
+   if(penalty==null||total==null||penalty.getParent()!=total.getParent()||total.getParent()==parent)
+     throw new Exception("Penalties and total clock must be pinned in header");
    ViewGroup header=(ViewGroup)total.getParent();
-   if(header.indexOfChild(total)<0)throw new Exception("Total clock missing from header");
+   Button pause=button(root,"Pause timer");
+   if(pause==null||pause.getParent()!=header||header.indexOfChild(penalty)>=header.indexOfChild(pause))
+     throw new Exception("Penalties must be above the timer button");
    View scoreLine=(View)get(activity,"scoreLine"),clockLine=(View)get(activity,"clock");
    if(scoreLine==null||clockLine==null)throw new Exception("Score or clock missing");
    ViewGroup homeColumn=(ViewGroup)scoreLine.getParent(),scoreColumn=(ViewGroup)homeColumn.getParent();
@@ -300,14 +302,16 @@ public class PairTest extends Instrumentation {
    testedGoalExpiry=true;Thread.sleep(5600);
    if(prompt()!=null)throw new Exception("Goal prompt did not expire");return;
   }
-  // Card details are optional and default to a five-second timeout.
-  // Complete immediately rather than assuming a mandatory long-lived dialog.
+  // Cards require a player, including red cards. Goals remain optional.
   final android.app.AlertDialog dialog=(android.app.AlertDialog)d;
   runOnMainSync(()->{
    try{
     if(goal)dialog.getButton(-2).performClick();
     else {
-     ((EditText)get(activity,"scorerNumber")).setText("12");
+     EditText player=(EditText)get(activity,"scorerNumber");
+     player.setText("");dialog.getButton(-1).performClick();
+     if(!dialog.isShowing()||player.getError()==null)throw new Exception("Blank card player accepted");
+     player.setText("12");
      View duration=dialog.getWindow().getDecorView().findViewWithTag("card-duration");
      if(timed&&duration==null)throw new Exception("Timed card duration missing");
      if(!timed&&duration!=null)throw new Exception("Unexpected red-card duration");

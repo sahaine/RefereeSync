@@ -9,6 +9,11 @@ public final class PlayerPromptPolicy {
     }
     public static boolean enabled(int seconds){return validate(seconds)!=-1;}
     public static long timeoutMs(int seconds){return validate(seconds)>0?seconds*1000L:0;}
+    /** Cards always require a player; goals may be recorded anonymously. */
+    public static boolean validPlayer(boolean card,String value){
+        String n=value==null?"":value.trim();
+        return n.isEmpty()?!card:n.matches("[0-9]{1,3}");
+    }
     public static long defaultPenalty(String kind){
         return kind.equals("GREEN")?120000L:kind.equals("YELLOW")?300000L:0L;
     }

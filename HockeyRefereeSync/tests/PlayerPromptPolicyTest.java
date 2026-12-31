@@ -3,6 +3,13 @@ import java.util.UUID;
 public final class PlayerPromptPolicyTest {
  static void check(boolean b,String msg){if(!b)throw new AssertionError(msg);}
  public static void main(String[] args)throws Exception{
+  check(PlayerPromptPolicy.validPlayer(false,""),"goal may be anonymous");
+  for(boolean card:new boolean[]{false,true}){
+   check(PlayerPromptPolicy.validPlayer(card," 12 ")&&PlayerPromptPolicy.validPlayer(card,"0"),"valid player");
+   check(!PlayerPromptPolicy.validPlayer(card,"1000")&&!PlayerPromptPolicy.validPlayer(card,"x"),"invalid player");
+  }
+  check(!PlayerPromptPolicy.validPlayer(true,"")&&!PlayerPromptPolicy.validPlayer(true,"  ")&&
+    !PlayerPromptPolicy.validPlayer(true,null),"cards require a player");
   check(PlayerPromptPolicy.DEFAULT==5,"default");
   check(PlayerPromptPolicy.enabled(5)&&PlayerPromptPolicy.timeoutMs(5)==5000,"default timeout");
   check(PlayerPromptPolicy.enabled(0)&&PlayerPromptPolicy.timeoutMs(0)==0,"manual close");

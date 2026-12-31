@@ -51,7 +51,7 @@ public final class MainActivity extends Activity {
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
         input.setTag("player-prompt-timeout");
         input.setText(Integer.toString(playerPromptSeconds()));input.setSelectAllOnFocus(true);
-        LinearLayout box=form();box.addView(label("Seconds: 0 keeps open, -1 disables",14,muted,false));box.addView(input);
+        LinearLayout box=form();box.addView(label("Goal prompt: 0 keeps open, -1 disables. Cards always require a player.",14,muted,false));box.addView(input);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Player details timeout").setView(box)
             .setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
         playerOptionsDialog=d;d.setOnDismissListener(x->playerOptionsDialog=null);
@@ -59,8 +59,8 @@ public final class MainActivity extends Activity {
             try{int seconds=PlayerPromptPolicy.validate(Integer.parseInt(input.getText().toString().trim()));
                 getSharedPreferences("ui",MODE_PRIVATE).edit().putInt("playerPromptSeconds",seconds).apply();
                 if(seconds==-1){
-                    pendingCards.clear();pendingPrompts.clear();submittedCards.clear();savePendingCards();
-                    if(scorerDialog!=null)scorerDialog.dismiss();
+                    pendingPrompts.entrySet().removeIf(e->e.getValue()[1].equals("GOAL"));
+                    if(scorerDialog!=null&&scorerActive!=null&&scorerActive[1].equals("GOAL"))scorerDialog.dismiss();
                 }
                 d.dismiss();render();
             }catch(RuntimeException e){input.setError("Enter -1 to 3600");}
@@ -640,12 +640,13 @@ public final class MainActivity extends Activity {
             if(!Arrays.asList("GREEN","YELLOW","RED").contains(e.kind))continue;
             long duration=IncidentDetails.penaltyMs(e.target);
             if(duration<=0)continue;
-            long left=Math.max(0,duration-Math.max(0,elapsed-e.at));
-            if(left>0){
+            long left=PenaltyDisplay.remaining(e.at,duration,elapsed);
+            if(PenaltyDisplay.visible(m,e,duration,System.currentTimeMillis())){
                 if(b.length()>0)b.append("\n");
                 int start=b.length();
                 b.append(MatchState.teamMark(e.team)).append(IncidentDetails.display(e.kind,e.target))
                     .append(" · ").append(format((left+999)/1000*1000));
+                if(left==0)b.append(" · Ended");
                 // Darker shades of the card colours remain legible on the light background.
                 int color=e.kind.equals("GREEN")?0xff18733b:e.kind.equals("YELLOW")?0xff856000:0xffb32232;
                 b.setSpan(new android.text.style.ForegroundColorSpan(color),start,b.length(),
@@ -690,7 +691,7 @@ public final class MainActivity extends Activity {
     private void quickIncident(String kind,String team){
         String id=UUID.randomUUID().toString();
         // Each tap records a new event. Details are optional and never undo it.
-        boolean prompt=PlayerPromptPolicy.enabled(playerPromptSeconds());
+        boolean prompt=!kind.equals("GOAL")||PlayerPromptPolicy.enabled(playerPromptSeconds());
         if(prompt){
             pendingPrompts.put(id,new String[]{id,kind,team});
             if(!kind.equals("GOAL")){pendingCards.add(id);savePendingCards();}
@@ -701,9 +702,14 @@ public final class MainActivity extends Activity {
         run(s->s.session.editWithId(kind,team,target,id),false);
     }
     private void showPendingScorer(){
-        if(!uiStarted||view==null||view.state==null||scorerDialog!=null||isFinishing()||
-           !PlayerPromptPolicy.enabled(playerPromptSeconds()))return;
+        if(!uiStarted||view==null||view.state==null||isFinishing())return;
         Map<String,Edit> incidents=view.state.incidents();
+        if(scorerDialog!=null){
+            if(scorerActive!=null&&view.state.contains(scorerActive[0])&&!incidents.containsKey(scorerActive[0])){
+                pendingCards.remove(scorerActive[0]);submittedCards.remove(scorerActive[0]);savePendingCards();
+                scorerDialog.dismiss();
+            }else return;
+        }
         boolean changed=false;
         for(Iterator<String> it=pendingCards.iterator();it.hasNext();){
             String id=it.next();Edit e=incidents.get(id);
@@ -719,11 +725,13 @@ public final class MainActivity extends Activity {
             if(e==null)continue;
             String[] data=entry.getValue();it.remove();
             if(IncidentDetails.hasPlayer(e.target))continue;
+            if(e.kind.equals("GOAL")&&!PlayerPromptPolicy.enabled(playerPromptSeconds()))continue;
             openScorer(data);return;
         }
     }
     private void markCardSubmitted(String id){
-        pendingCards.remove(id);submittedCards.remove(id);savePendingCards();
+        submittedCards.add(id);
+        ui.postDelayed(()->{if(submittedCards.remove(id)&&pendingCards.contains(id))showPendingScorer();},5000);
     }
     private void openScorer(String[] data){
         String id=data[0],kind=data[1],team=data[2];boolean card=!kind.equals("GOAL");
@@ -736,38 +744,42 @@ public final class MainActivity extends Activity {
             box.addView(label("Penalty duration (seconds)",14,muted,true));
             duration.setText(kind.equals("GREEN")?"120":"300");box.addView(duration);
         }
-        AlertDialog d=new AlertDialog.Builder(this)
+        AlertDialog.Builder builder=new AlertDialog.Builder(this)
             .setTitle((card?kind+" card":"Goal scorer")+" · "+(team.equals("A")?"Home":"Away"))
-            .setMessage("Player number is optional.")
-            .setView(box).setCancelable(true)
-            .setPositiveButton("Save",null).setNegativeButton("Skip",null).create();
+            .setMessage(card?"Enter the player number for this card.":"Player number is optional.")
+            .setView(box).setCancelable(!card).setPositiveButton("Save",null);
+        if(!card)builder.setNegativeButton("Skip",null);
+        AlertDialog d=builder.create();
         scorerDialog=d;scorerActive=data;
         Runnable save=()->{
             try{
                 long ms=timed?Math.multiplyExact(Long.parseLong(duration.getText().toString()),1000L):0;
                 if(timed&&ms<=0){duration.setError("Enter a duration greater than zero");return;}
                 String number=player.getText().toString().trim();
+                if(!PlayerPromptPolicy.validPlayer(card,number)){
+                    player.setError(card?"Player number is required":"Enter a valid player number");return;
+                }
                 String target=IncidentDetails.annotation(id,number,ms);
                 if(card)markCardSubmitted(id);
                 run(s->s.session.edit("ANNOTATE",team,target),false);d.dismiss();
             }catch(RuntimeException ex){player.setError("Enter a valid player number and duration");}
         };
         Runnable skip=()->{
-            if(card){pendingCards.remove(id);submittedCards.remove(id);savePendingCards();}
-            d.dismiss(); // Skipping never removes the recorded card or goal.
+            d.dismiss(); // Skipping a goal never removes it.
         };
         Runnable expiry=()->{
             if(!d.isShowing())return;
-            if(!player.getText().toString().trim().isEmpty()||timed)save.run();
+            if(card){save.run();return;} // Required card details never expire blank.
+            if(!player.getText().toString().trim().isEmpty())save.run();
             if(d.isShowing())skip.run();
         };
         d.setOnShowListener(x->{
             d.getButton(-1).setOnClickListener(v->save.run());
-            d.getButton(-2).setOnClickListener(v->skip.run());
+            if(!card)d.getButton(-2).setOnClickListener(v->skip.run());
             long delay=PlayerPromptPolicy.timeoutMs(playerPromptSeconds());
             if(delay>0)ui.postDelayed(expiry,delay);
         });
-        d.setOnCancelListener(x->{if(card){pendingCards.remove(id);savePendingCards();}});
+
         d.setOnDismissListener(x->{
             ui.removeCallbacks(expiry);scorerDialog=null;scorerActive=null;scorerNumber=null;
             if(uiStarted)ui.post(this::showPendingScorer);
@@ -805,15 +817,22 @@ public final class MainActivity extends Activity {
             String.format(Locale.UK,"%02d:%02d",sec/60,sec%60);
     }
     private String format(long ms){long sec=ms/1000;return String.format(Locale.UK,"%02d:%02d",sec/60,sec%60);}
+    private void withCompleteCards(Runnable action){
+        if(!pendingCards.isEmpty()){
+            alert("Enter the player number for each outstanding card before ending the match.");
+            showPendingScorer();return;
+        }
+        action.run();
+    }
     private void endMatchButton(){
         if(view.connected&&view.ready&&view.editable){
-            button("End shared match",()->confirm("End sharing?",
+            button("End shared match",()->withCompleteCards(()->confirm("End sharing?",
                 "This phone will end its local match. The other phone will continue independently with its current match.",
-                ()->run(s->s.session.requestSharedEnd(),false)),view.canEndShared);
+                ()->run(s->s.session.requestSharedEnd(),false))),view.canEndShared);
         }else{
-            button("End on this phone",()->confirm("End local match?",
+            button("End on this phone",()->withCompleteCards(()->confirm("End local match?",
                 "This disconnects this phone and clears its local match and any pending edits. The other phone keeps its copy.",
-                ()->run(MatchService::newJoin,false)),true);
+                ()->run(MatchService::newJoin,false))),true);
         }
     }
     private boolean showSubs(){return getSharedPreferences("ui",MODE_PRIVATE).getBoolean("showSubs",false);}
@@ -962,9 +981,6 @@ public final class MainActivity extends Activity {
             }
             showActionBanner();
             if(m.canAdvance()){breakClock=label("",30,orange,true);body.addView(breakClock);}
-            CharSequence penalties=penaltyText(m);
-            penaltyClock=label("",21,muted,false);penaltyClock.setText(penalties);penaltyClock.setTag(penaltyStyle);
-            penaltyClock.setVisibility(penalties.length()==0?View.GONE:View.VISIBLE);body.addView(penaltyClock);
             Edit corner=m.activeCorner();
             if(corner!=null&&!corner.target.isEmpty()){
                 cornerClock=label("",22,orange,true);body.addView(cornerClock);
@@ -982,6 +998,9 @@ public final class MainActivity extends Activity {
                 button("Dismiss unrecorded tap",()->confirm("Dismiss tap?","This removes the saved unrecorded intent.",()->run(s->s.session.discardReview(),false)),true);
             }
             if(view.pending>0)body.addView(label(view.pending+" pending edit(s)",14,orange,true));
+            CharSequence penalties=penaltyText(m);
+            penaltyClock=label("",21,muted,false);penaltyClock.setText(penalties);penaltyClock.setTag(penaltyStyle);
+            penaltyClock.setVisibility(penalties.length()==0?View.GONE:View.VISIBLE);top.addView(penaltyClock);
             top.addView(makeButton(m.clockButtonLabel(),()->run(s->s.session.toggleClock(),false),view.clockAvailable),-1,dp(48));
             if(m.canConfigure())button("Match format · "+m.format()[0]+"x"+m.format()[1],this::configureFormat,!view.frozen&&(view.editable||view.connected&&view.ready));
             if(m.canAdvance())button("Next period",()->run(s->s.session.edit("PERIOD","A",Integer.toString(m.period()+1)),false),
