@@ -100,3 +100,27 @@ phones, then switch Bluetooth off/on on the joining phone. Compare the active
 Bluetooth badges and record a new goal on both phones after recovery. If no
 candidate was discovered while the host was discoverable, use Android pairing
 or start a new nearby link; the prototype cannot bypass Android restrictions.
+
+## Wire format and recovery checks (lab 2.2)
+
+Protocol 13 packs incident kind, team and target shape in a single byte.
+Player numbers, penalty lengths, substitutions, period counts and durations
+use bounded unsigned integers rather than UTF-8 strings. Clock and ownership
+flags are packed into integers. The host's wall-clock pause timestamp stays
+local; only the elapsed pause duration is sent. UUIDs, revisions and lock
+epochs remain intact for deduplication and safe handover.
+
+Run `./HockeyRefereeSync/test-protocol.sh` for round-trip, truncation,
+bounded-value, simulated radio lifecycle and encrypted stream replacement
+checks. `WireSizeReport` prints application-frame sizes. These are not
+Bluetooth airtime measurements: AES-GCM adds a 16-byte tag and this lab's
+stream framing adds 4 bytes per record, before OS/radio overhead.
+
+Bluetooth adapter off/on handling reopens the host listener and restarts
+guest discovery; a Wi-Fi-linked guest keeps a bounded discovery window to
+cache radio candidates. The tests exercise the policy and real encrypted
+socket replacement, not physical Bluetooth hardware. Verify on two phones
+with Wi-Fi disabled, Bluetooth enabled, then toggle Bluetooth off/on on the
+guest. Check for the Bluetooth badge, a fresh goal and matching scores.
+Also test Wi-Fi-to-Bluetooth fallback after discovery. Android permissions,
+discoverability and radio range can still prevent discovery.

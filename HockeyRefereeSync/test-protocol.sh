@@ -45,3 +45,9 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/p
 java -cp build/protocol-test ClockHistoryTest
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/HockeyMatchTest.java
 java -cp build/protocol-test HockeyMatchTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/WirePackingTest.java tests/WireSizeReport.java tests/RadioRecoveryTest.java
+java -cp build/protocol-test WirePackingTest
+java -cp build/protocol-test uk.co.refereesync.RadioRecoveryTest
+java -cp build/protocol-test WireSizeReport
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/FailoverStreamTest.java
+java -cp build/protocol-test uk.co.refereesync.FailoverStreamTest

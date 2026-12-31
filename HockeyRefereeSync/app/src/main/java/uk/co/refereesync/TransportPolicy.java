@@ -6,6 +6,15 @@ import java.util.*;
  * never treated as proof that another peer is the same match. */
 final class TransportPolicy {
     enum Route { LOCAL, RADIO }
+    enum RadioAction { LISTEN, SEARCH, CACHE, NONE }
+    static RadioAction radioRestored(boolean host,boolean linked,boolean local){
+        if(host)return RadioAction.LISTEN;
+        if(!linked)return RadioAction.SEARCH;
+        return local?RadioAction.CACHE:RadioAction.NONE;
+    }
+    static void clearRadioFailures(Map<String,Long> failures){
+        failures.keySet().removeIf(k->k.startsWith("B:"));
+    }
     static final class Option {
         final String key;final Route route;final long failedAt;
         Option(String key,Route route,long failedAt){this.key=key;this.route=route;this.failedAt=failedAt;}

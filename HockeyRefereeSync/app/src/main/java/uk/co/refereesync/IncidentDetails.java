@@ -21,11 +21,13 @@ public final class IncidentDetails {
         if(target.isEmpty())return; // Quick-entry incidents have no player details.
         String[] f=target.split(":",-1);
         if(kind.equals("SUB")){
-            if(f.length!=3||!f[0].equals("s")||player(f[1]).equals(player(f[2])))
+            if(f.length!=3||!f[0].equals("s")||!player(f[1]).equals(f[1])||
+                !player(f[2]).equals(f[2])||f[1].equals(f[2]))
                 throw new IllegalArgumentException("Enter different off/on player numbers");
         }else {
             if(f.length!=3||!f[0].equals("p"))throw new IllegalArgumentException("Invalid player details");
-            player(f[1]);long ms=Long.parseLong(f[2]);
+            if(!player(f[1]).equals(f[1]))throw new IllegalArgumentException("Noncanonical player number");
+            long ms=Long.parseLong(f[2]);
             if(ms<0||ms>86400000L||kind.equals("GOAL")&&ms!=0)throw new IllegalArgumentException("Invalid penalty duration");
         }
     }

@@ -47,13 +47,17 @@ final class NearbyLink implements MatchTransport {
                     }
                 }else if(state==BluetoothAdapter.STATE_ON){
                     DiagLog.i("NEARBY","Bluetooth on; restoring radio discovery");
-                    failures.keySet().removeIf(k->k.startsWith("B:"));
-                    if(hosting)startRadioHost(g);
-                    else if(current==null){
-                        searching=true;radio.search();discoveryChanged();
-                        if(token!=null){resume(g);scheduleResume(g);}
-                    }else if("Local network".equals(current.route)){
-                        radio.search();scheduleRadioStop(g);
+                    TransportPolicy.clearRadioFailures(failures);
+                    Channel link=current;
+                    TransportPolicy.RadioAction action=TransportPolicy.radioRestored(hosting,link!=null,
+                        link!=null&&"Local network".equals(link.route));
+                    switch(action){
+                        case LISTEN:startRadioHost(g);break;
+                        case SEARCH:
+                            searching=true;radio.search();discoveryChanged();
+                            if(token!=null){resume(g);scheduleResume(g);}break;
+                        case CACHE:radio.search();scheduleRadioStop(g);break;
+                        default:break;
                     }
                 }
             }
