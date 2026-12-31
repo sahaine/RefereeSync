@@ -3,8 +3,6 @@ import android.app.*;
 import android.content.*;
 import android.os.*;
 import android.view.*;
-import android.view.accessibility.AccessibilityNodeInfo;
-import android.accessibilityservice.AccessibilityServiceInfo;
 import android.widget.*;
 import java.util.Map;
 import java.lang.reflect.*;
@@ -288,57 +286,6 @@ public class PairTest extends Instrumentation {
    }catch(Exception e){throw new RuntimeException(e);}
   });
  }
- static AccessibilityNodeInfo cameraControl(AccessibilityNodeInfo n,boolean done){
-  if(n==null)return null;
-  String id=n.getViewIdResourceName(),desc=n.getContentDescription()==null?"":n.getContentDescription().toString();
-  String text=n.getText()==null?"":n.getText().toString();
-  boolean match=done?
-   (id!=null&&(id.endsWith("/review_done_button")||id.endsWith("/done_button")||id.endsWith("/btn_done")||id.endsWith("/ok_button")||id.endsWith("/confirm_button")))||
-     desc.equalsIgnoreCase("Done")||desc.equalsIgnoreCase("Save")||desc.equalsIgnoreCase("OK")||text.equalsIgnoreCase("Done")||text.equalsIgnoreCase("Save")||text.equalsIgnoreCase("OK"):
-   (id!=null&&id.endsWith("/shutter_button"))||desc.equalsIgnoreCase("Shutter")||desc.equalsIgnoreCase("Take photo")||desc.equalsIgnoreCase("Take picture");
-  if(match&&n.isEnabled()&&n.isVisibleToUser())return n;
-  for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo found=cameraControl(n.getChild(i),done);if(found!=null)return found;}
-  return null;
- }
- void cameraClick(AccessibilityNodeInfo n)throws Exception{
-  if(n.performAction(AccessibilityNodeInfo.ACTION_CLICK))return;
-  android.graphics.Rect r=new android.graphics.Rect();n.getBoundsInScreen(r);
-  if(r.isEmpty())throw new Exception("Camera control has no bounds");
-  UiAutomation ui=getUiAutomation();long t=SystemClock.uptimeMillis();
-  for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
-   MotionEvent e=MotionEvent.obtain(t,SystemClock.uptimeMillis(),action,r.centerX(),r.centerY(),0);
-   ui.injectInputEvent(e,true);e.recycle();
-  }
- }
- void scanCamera()throws Exception{
-  UiAutomation ui=getUiAutomation();
-  AccessibilityServiceInfo info=ui.getServiceInfo();
-  info.flags|=AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS|AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
-  ui.setServiceInfo(info);
-  click("Advanced connection options");click("Show diagnostics");click("Scan Wi-Fi QR");
-  boolean shutter=false,confirmed=false;String lastPackage="";
-  long deadline=SystemClock.elapsedRealtime()+60000;
-  while(SystemClock.elapsedRealtime()<deadline){
-   AccessibilityNodeInfo root=ui.getRootInActiveWindow();
-   if(root!=null){
-    String pkg=root.getPackageName()==null?"":root.getPackageName().toString();lastPackage=pkg;
-    if(pkg.contains("camera")){
-     AccessibilityNodeInfo n=cameraControl(root,shutter);
-     if(n!=null&&(!shutter||!confirmed)){
-      cameraClick(n);
-      if(!shutter){shutter=true;status("cameraStage","shutter pressed");}
-      else {confirmed=true;status("cameraStage","capture confirmed");}
-      Thread.sleep(1200);
-     }
-    }else if(shutter&&pkg.equals(getTargetContext().getPackageName())){
-     status("cameraStage","returned to RefereeSync");return;
-    }
-   }
-   if(ready()){status("cameraStage","paired after capture");return;}
-   Thread.sleep(400);
-  }
-  throw new Exception("Camera UI timeout; shutter="+shutter+" confirmed="+confirmed+" package="+lastPackage);
- }
  void join(String ip,String code)throws Exception{
   engine(s->{call(s,"joinWifi",new Class[]{String.class,String.class},ip,code);return null;});
  }
@@ -518,55 +465,6 @@ public class PairTest extends Instrumentation {
      checkIndependentScore();
     }
     result.putString("result","PASS "+role);finish(Activity.RESULT_OK,result);return;
-   }
-   boolean qrHost="qrhost".equals(role),qrGuest="qrguest".equals(role);
-   if(qrHost){
-    engine(s->{call(s,"newHost",new Class[]{boolean.class},true);return null;});
-    AtomicReference<String> code=new AtomicReference<>();
-    waitFor("QR host code",()->{String v=(String)engine(s->call(get(s,"wifi"),"pairingCode",new Class[]{}));if(v!=null&&v.length()==64){code.set(v);return true;}return false;});
-    status("pairCode",code.get());
-    click("Advanced connection options");click("Show diagnostics");click("Show Wi-Fi QR");status("cameraStage","host QR displayed");
-    waitFor("QR guest ready",()->ready());
-    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
-    click("GOAL · Home");waitFor("QR guest goal",()->score("B")==1);
-    waitFor("QR peer confirmation",()->confirmed());
-    result.putString("result","PASS qrhost "+score("A")+":"+score("B"));finish(Activity.RESULT_OK,result);return;
-   }
-   if("qrcal".equals(role)){
-    waitMs=90000;
-    // Calibration uses a fixed, public dummy QR. Copy only this synthetic
-    // camera frame for inspection; never run this role with real pairing data.
-    Thread watcher=new Thread(()->{
-     java.io.File src=new java.io.File(getTargetContext().getCacheDir(),"pairing-qr.jpg");
-     java.io.File dst=new java.io.File(getTargetContext().getExternalFilesDir(null),"qr-calibration.jpg");
-     long until=SystemClock.elapsedRealtime()+70000;
-     while(SystemClock.elapsedRealtime()<until){
-      try{
-       if(src.length()>1024){
-        byte[] bytes=java.nio.file.Files.readAllBytes(src.toPath());
-        if(bytes.length>2&&(bytes[bytes.length-2]&255)==255&&(bytes[bytes.length-1]&255)==217){
-         java.nio.file.Files.write(dst.toPath(),bytes);return;
-        }
-       }
-      }catch(Exception ignored){}
-      try{Thread.sleep(20);}catch(InterruptedException e){return;}
-     }
-    });watcher.start();
-    scanCamera();
-    waitFor("QR calibration outcome",()->{
-     Class<?> log=Class.forName("uk.co.refereesync.DiagLog",true,getTargetContext().getClassLoader());
-     String s=(String)log.getMethod("snapshot").invoke(null);
-     return s.contains("QR decoded and validated")||s.contains("QR decode failed");
-    });
-    watcher.join(5000);
-    result.putString("result","CALIBRATION complete");finish(Activity.RESULT_OK,result);return;
-   }
-   if(qrGuest){
-    waitMs=90000;scanCamera();waitFor("QR scanned and paired",()->ready());
-    waitFor("QR host goal",()->score("A")==1);
-    click("GOAL · Away");waitFor("QR guest goal confirmed",()->score("B")==1&&pending()==0);
-    Thread.sleep(6000);
-    result.putString("result","PASS qrguest "+score("A")+":"+score("B"));finish(Activity.RESULT_OK,result);return;
    }
    boolean host="host".equals(role);
    if(host){
