@@ -542,8 +542,10 @@ public final class MainActivity extends Activity {
         Edit corner=m.activeCorner();
         if(cornerClock!=null&&corner!=null){
             long left=CornerDetails.remaining(corner.target,System.currentTimeMillis());
-            setText(cornerClock,"Short corner · "+(corner.team.equals("A")?"Home":"Away")+" · "+
-                (CornerDetails.duration(corner.target)==0?"Re-award":left>0?format((left+999)/1000*1000):"Time elapsed"));
+            boolean counting=CornerDetails.duration(corner.target)>0&&left>0;
+            cornerClock.setVisibility(counting?View.VISIBLE:View.GONE);
+            if(counting)setText(cornerClock,"Short corner · "+(corner.team.equals("A")?"Home":"Away")+
+                " · "+format((left+999)/1000*1000));
         }
         updateHealthLine();
     }
@@ -725,7 +727,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 5.5",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 5.6",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}

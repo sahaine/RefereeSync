@@ -80,7 +80,7 @@ public class PairTest extends Instrumentation {
    runOnMainSync(()->{try{
     View root=activity.getWindow().getDecorView();
     TextView countdown=(TextView)get(activity,"cornerClock");
-    ok.set(countdown!=null&&countdown.getText().toString().contains("Preparation")&&
+    ok.set(countdown!=null&&countdown.getVisibility()==View.VISIBLE&&countdown.getText().toString().contains("Short corner")&&
       hasText(root,team+" Short corner awarded")&&hasText(root,"Clock Time")&&hasText(root,"Period Time"));
    }catch(Exception ignored){}});
    if(!ok.get())Thread.sleep(250);
