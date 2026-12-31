@@ -25,6 +25,7 @@ public final class MainActivity extends Activity {
     private LinearLayout body;
     private TextView scoreLine,clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,healthLine,linkLine;
     private Button cornerTaken;
+    private String penaltyStyle="";
     private String renderedKey="";
     private final LinkedHashMap<String,String[]> pendingPrompts=new LinkedHashMap<>();
     private AlertDialog scorerDialog;
@@ -550,9 +551,13 @@ public final class MainActivity extends Activity {
         if(breakClock!=null&&m.canAdvance()){
             long left=m.breakRemaining();setText(breakClock,left>0?"Interval · "+format((left+999)/1000*1000):"Interval complete");
         }
-        String penalties=penaltyText(m);
-        setText(penaltyClock,penalties);
-        if(penaltyClock!=null)penaltyClock.setVisibility(penalties.isEmpty()?View.GONE:View.VISIBLE);
+        CharSequence penalties=penaltyText(m);
+        if(penaltyClock!=null){
+            if(!penalties.toString().contentEquals(penaltyClock.getText())||!penaltyStyle.equals(penaltyClock.getTag())){
+                penaltyClock.setText(penalties);penaltyClock.setTag(penaltyStyle);
+            }
+            penaltyClock.setVisibility(penalties.length()==0?View.GONE:View.VISIBLE);
+        }
         Edit corner=m.activeCorner();
         if(cornerClock!=null&&corner!=null){
             long left=CornerDetails.remaining(corner.target,System.currentTimeMillis());
@@ -564,18 +569,27 @@ public final class MainActivity extends Activity {
         }
         updateHealthLine();
     }
-    private String penaltyText(MatchState m){
-        StringBuilder b=new StringBuilder();long elapsed=m.elapsed();
+    private CharSequence penaltyText(MatchState m){
+        android.text.SpannableStringBuilder b=new android.text.SpannableStringBuilder();
+        StringBuilder style=new StringBuilder();long elapsed=m.elapsed();
         for(Edit e:m.incidents().values()){
             if(!Arrays.asList("GREEN","YELLOW","RED").contains(e.kind))continue;
             long duration=IncidentDetails.penaltyMs(e.target);
             if(duration<=0)continue;
             long left=Math.max(0,duration-Math.max(0,elapsed-e.at));
-            if(left>0){if(b.length()>0)b.append("\n");
-                b.append(MatchState.teamMark(e.team)).append(" · ").append(e.kind).append(IncidentDetails.display(e.kind,e.target))
-                    .append(" · ").append(format((left+999)/1000*1000));}
+            if(left>0){
+                if(b.length()>0)b.append("\n");
+                int start=b.length();
+                b.append(MatchState.teamMark(e.team)).append(IncidentDetails.display(e.kind,e.target))
+                    .append(" · ").append(format((left+999)/1000*1000));
+                // Darker shades of the card colours remain legible on the light background.
+                int color=e.kind.equals("GREEN")?0xff18733b:e.kind.equals("YELLOW")?0xff856000:0xffb32232;
+                b.setSpan(new android.text.style.ForegroundColorSpan(color),start,b.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                style.append(e.kind).append('|');
+            }
         }
-        return b.toString();
+        penaltyStyle=style.toString();return b;
     }
     private EditText number(String hint){
         EditText t=new EditText(this);t.setHint(hint);t.setSingleLine(true);
@@ -805,9 +819,9 @@ public final class MainActivity extends Activity {
             body.addView(scoreboard);
             totalClock=label("",13,muted,false);body.addView(totalClock);
             if(m.canAdvance()){breakClock=label("",30,orange,true);body.addView(breakClock);}
-            String penalties=penaltyText(m);
-            penaltyClock=label(penalties,21,muted,false);
-            penaltyClock.setVisibility(penalties.isEmpty()?View.GONE:View.VISIBLE);body.addView(penaltyClock);
+            CharSequence penalties=penaltyText(m);
+            penaltyClock=label("",21,muted,false);penaltyClock.setText(penalties);penaltyClock.setTag(penaltyStyle);
+            penaltyClock.setVisibility(penalties.length()==0?View.GONE:View.VISIBLE);body.addView(penaltyClock);
             Edit corner=m.activeCorner();
             if(corner!=null&&!corner.target.isEmpty()){
                 cornerClock=label("",22,orange,true);body.addView(cornerClock);
