@@ -44,10 +44,10 @@ public final class MatchLogExport {
             else if(e.kind.equals("PERIOD"))b.append("Period ").append(e.target).append(" started");
             else if(e.kind.equals("REMOVE")){
                 MatchState.Edit original=known.get(e.target);
-                b.append("Removed ").append(original==null?"incident":details(original));
+                b.append("Removed ").append(original==null?"event":details(original));
             }else if(e.kind.equals("ANNOTATE")){
                 MatchState.Edit original=known.get(IncidentDetails.annotationId(e.target));
-                b.append("Player details updated for ").append(original==null?"incident":team(original.team)+" "+original.kind);
+                b.append("Player details updated for ").append(original==null?"event":team(original.team)+" "+original.kind);
                 String target=IncidentDetails.annotatedPlayer(e.target);
                 b.append(IncidentDetails.display(original==null?"GOAL":original.kind,target));
                 long duration=IncidentDetails.penaltyMs(target);

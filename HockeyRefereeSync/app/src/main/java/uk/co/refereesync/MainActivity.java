@@ -609,7 +609,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 2.9",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 3.0",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -646,15 +646,15 @@ public final class MainActivity extends Activity {
             if(m.canConfigure())button("Match format",this::configureFormat,!view.frozen&&(view.editable||view.connected&&view.ready));
             if(m.canAdvance())button("Next period",()->run(s->s.session.edit("PERIOD","A",Integer.toString(m.period()+1)),false),
                 !view.frozen&&(view.editable||view.connected&&view.ready));
-            gap(8);body.addView(label("Record incident",19,navy,true));
+            gap(8);body.addView(label("Record event",19,navy,true));
             boolean enabled=view.review.isEmpty()&&(view.editable||(view.connected&&view.ready&&!view.frozen));
+            Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
+            button("Undo last event",()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null);
             for(String kind:new String[]{"GOAL","GREEN","YELLOW","RED"})
                 teamButtons(kind,team->quickIncident(kind,team),enabled);
             teamButtons("Short corner",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
             teamButtons("Sub",this::substitution,enabled);
             penaltyClock=label(penaltyText(m),14,muted,false);body.addView(penaltyClock);
-            Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
-            button("Undo last incident",()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null);
             gap(8);body.addView(label("Match log",18,navy,true));
             localTime=label("",14,muted,false);body.addView(localTime);
             button("Share match log",this::shareMatchLog,true);

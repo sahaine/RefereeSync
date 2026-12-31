@@ -219,9 +219,9 @@ public final class Session {
             if(!state.apply(e))return;
             if(host)state.revision++;
             log("EDIT_APPLIED kind="+e.kind+" team="+e.team+" id="+shortId(e.id));
-            if(host){notice="Incident recorded";persist.run();if(ready)sendEditDelta(e);}
+            if(host){notice="Event recorded";persist.run();if(ready)sendEditDelta(e);}
             else {
-                journal.add(e);notice=ready?"Incident sent for confirmation":"Incident saved locally, pending sync";
+                journal.add(e);notice=ready?"Event sent for confirmation":"Event saved locally, pending sync";
                 persist.run();if(ready)emit("EDIT",state.session,Long.toString(state.epoch),e.encode());
             }
         }catch(RuntimeException ex){notice=ex.getMessage();pending=null;log("EDIT_FAILED cause="+ex.getClass().getSimpleName());persist.run();}
@@ -454,7 +454,7 @@ public final class Session {
             Edit e=Edit.decode(f[3]);verifyExisting(state,e);
             if(!state.contains(e.id))try{state.validateAction(e);}catch(IllegalArgumentException ex){sendState();return;}
             boolean added=state.apply(e);if(added)state.revision++;
-            notice="Guest incident confirmed";persist.run();
+            notice="Guest event confirmed";persist.run();
             if(added)sendEditDelta(e);else sendState();return;
         }
         if(type.equals("RELEASED")){

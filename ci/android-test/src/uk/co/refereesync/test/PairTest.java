@@ -90,6 +90,14 @@ public class PairTest extends Instrumentation {
    if(!(badgeParent instanceof ViewGroup)||((ViewGroup)badgeParent).getChildCount()!=2||
       ((ViewGroup)badgeParent).getChildAt(1)!=health)
      throw new Exception("Sync status not beside role badge");
+   Button undo=button(root,"Undo last event"),goal=button(root,"GOAL · Home");
+   if(undo==null||goal==null)throw new Exception("Event controls missing");
+   ViewGroup parent=(ViewGroup)undo.getParent();
+   if(goal.getParent()==parent||parent.indexOfChild(undo)<0)
+      throw new Exception("Undo control missing from event section");
+   View goalRow=(View)goal.getParent();
+   if(goalRow.getParent()!=parent||parent.indexOfChild(undo)>=parent.indexOfChild(goalRow))
+      throw new Exception("Undo must be the first event control");
    clockRef.set(get(activity,"clock"));
   }catch(Exception e){throw new RuntimeException(e);}});
   if(clockRef.get()==null)throw new Exception("Clock missing");
@@ -365,7 +373,7 @@ public class PairTest extends Instrumentation {
     waitFor("mutual approval",()->ready());
     if(autoHost){
      click("GOAL · Home");waitFor("guest goal",()->score("B")==1);
-    badge("Slave, does not hold incident edit control");
+    badge("Slave, does not hold event edit control");
     }else{
      waitFor("host goal",()->score("A")==1);click("GOAL · Away");
      waitFor("guest goal committed",()->score("B")==1&&pending()==0);
@@ -431,12 +439,12 @@ public class PairTest extends Instrumentation {
     Consumer<Object> observer=projection::set;
     sc.getMethod("observeAuthoritative",Consumer.class).invoke(service,observer);
     waitFor("host ready",()->ready());badge("Wi-Fi active match connection");
-    badge("Master, holds incident edit control");noStartControls();status("stage","host ready");
+    badge("Master, holds event edit control");noStartControls();status("stage","host ready");
     click("Start clock");waitFor("clock started",()->running());
     waitFor("clock confirmed",()->confirmed());
     pairedLayoutAndStableClock();
     click("GOAL · Home");waitFor("guest goal",()->score("B")==1);
-    badge("Slave, does not hold incident edit control");
+    badge("Slave, does not hold event edit control");
     waitFor("yellow card",()->cards("YELLOW","B")==1);
     waitFor("guest clock paused on host",()->!running());
     waitFor("card undone",()->cards("YELLOW","B")==0);
@@ -462,11 +470,11 @@ public class PairTest extends Instrumentation {
     String badPin=code.substring(0,32)+(code.charAt(32)=='0'?"1":"0")+code.substring(33);
     join(ip,badPin);waitFor("wrong pin rejected",()->failures()>=2);
     join(ip,code);waitFor("guest ready",()->ready());badge("Wi-Fi active match connection");
-    badge("Slave, does not hold incident edit control");noStartControls();status("stage","guest ready; bad credentials rejected");
+    badge("Slave, does not hold event edit control");noStartControls();status("stage","guest ready; bad credentials rejected");
     waitFor("host clock started",()->running());
     waitFor("host goal",()->score("A")==1);
     click("Pause clock");waitFor("guest clock paused",()->!running());
-    badge("Master, holds incident edit control");
+    badge("Master, holds event edit control");
     click("GOAL · Away");waitFor("guest goal",()->score("B")==1);
     click("YELLOW · Away");waitFor("yellow confirmed",()->cards("YELLOW","B")==1&&pending()==0);
     // Disconnect the actual transport, preserving match state; rejoin the same host.
@@ -474,7 +482,7 @@ public class PairTest extends Instrumentation {
     join(ip,code);waitFor("guest reconnected",()->ready());
     waitFor("reconnected state",()->score("A")==1&&score("B")==1&&cards("YELLOW","B")==1);
     waitFor("host clock paused",()->!running());
-    click("Undo last incident");waitFor("undo confirmed",()->cards("YELLOW","B")==0&&pending()==0);
+    click("Undo last event");waitFor("undo confirmed",()->cards("YELLOW","B")==0&&pending()==0);
     waitFor("final host goal",()->score("A")==2);
     click("Short corner · Away");
     waitFor("away short corner",()->cards("SHORT_CORNER","B")==1&&pending()==0);

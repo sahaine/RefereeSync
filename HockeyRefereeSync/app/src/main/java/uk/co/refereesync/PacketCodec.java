@@ -105,7 +105,7 @@ public final class PacketCodec {
     }
     private static Edit edit(DataInputStream i)throws IOException{
         String id=id(i);int flags=i.readUnsignedByte(),kind=flags&15,tag=flags>>>5;
-        if(kind>=KINDS.length)throw new IOException("Invalid incident");
+        if(kind>=KINDS.length)throw new IOException("Invalid event");
         String k=KINDS[kind],target="";long at=num(i);
         try{
             switch(tag){
@@ -126,7 +126,7 @@ public final class PacketCodec {
                 default:throw new IOException("Target shape");
             }
             return new Edit(id,k,(flags&16)==0?"A":"B",target,at);
-        }catch(RuntimeException ex){throw new IOException("Invalid incident",ex);}
+        }catch(RuntimeException ex){throw new IOException("Invalid event",ex);}
     }
     private static void journal(DataOutputStream o,String s)throws IOException{
         String[] a=s.isEmpty()?new String[0]:Wire.unpack(s);

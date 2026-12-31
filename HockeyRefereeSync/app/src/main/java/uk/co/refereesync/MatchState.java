@@ -54,7 +54,7 @@ public final class MatchState {
             if(id==null || id.length()>80 || id.isEmpty() || at<0 || at>86400000L)
                 throw new IllegalArgumentException("Invalid edit");
             if(!Arrays.asList("GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD","ANNOTATE","SHORT_CORNER").contains(kind))
-                throw new IllegalArgumentException("Invalid incident");
+                throw new IllegalArgumentException("Invalid event");
             if(!"A".equals(team) && !"B".equals(team)) throw new IllegalArgumentException("Invalid team");
             if(target==null || target.length()>80 || ("REMOVE".equals(kind)&&target.isEmpty()))
                 throw new IllegalArgumentException("Invalid target");
@@ -148,7 +148,7 @@ public final class MatchState {
         Edit original=incidents().get(IncidentDetails.annotationId(e.target));
         if(original==null||!original.team.equals(e.team)||
            !Arrays.asList("GOAL","GREEN","YELLOW","RED").contains(original.kind))
-            throw new IllegalArgumentException("Incident no longer available");
+            throw new IllegalArgumentException("Event no longer available");
         IncidentDetails.validate(original.kind,IncidentDetails.annotatedPlayer(e.target));
     }
     public boolean contains(String id){for(Edit e:log)if(e.id.equals(id))return true;return false;}
@@ -170,7 +170,7 @@ public final class MatchState {
             Integer.parseInt(e.target)!=period()+1||period()>=format()[0]||e.at<periodEnd()))
             throw new IllegalArgumentException("Invalid period");
         if(e.kind.equals("REMOVE") && !incidents().containsKey(e.target))
-            throw new IllegalArgumentException("Incident no longer exists");
+            throw new IllegalArgumentException("Event no longer exists");
         log.add(e);
         if(e.kind.equals("PERIOD")){breakAnchor=-1;breakBase=0;}
         return true;
