@@ -64,6 +64,25 @@ public class PairTest extends Instrumentation {
    if(hasDescription(((ViewGroup)v).getChildAt(i),value))return true;
   return false;
  }
+ static boolean hasText(View v,String text){
+  if(v instanceof TextView&&((TextView)v).getText().toString().contains(text))return true;
+  if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)
+   if(hasText(((ViewGroup)v).getChildAt(i),text))return true;
+  return false;
+ }
+ void cornerVisible(String team)throws Exception{
+  AtomicBoolean ok=new AtomicBoolean();
+  for(int i=0;i<40&&!ok.get();i++){
+   runOnMainSync(()->{try{
+    View root=activity.getWindow().getDecorView();
+    TextView countdown=(TextView)get(activity,"cornerClock");
+    ok.set(countdown!=null&&countdown.getText().toString().contains("Preparation")&&
+      hasText(root,team+" Short corner awarded")&&hasText(root,"Clock Time")&&hasText(root,"Period Time"));
+   }catch(Exception ignored){}});
+   if(!ok.get())Thread.sleep(250);
+  }
+  if(!ok.get())throw new Exception("Corner countdown or chronological log missing");
+ }
  void peerConfirmationVisible()throws Exception{
   AtomicBoolean visible=new AtomicBoolean();
   for(int i=0;i<40&&!visible.get();i++){
@@ -468,6 +487,7 @@ public class PairTest extends Instrumentation {
     waitFor("guest short corner",()->cards("SHORT_CORNER","B")==1);
     click("Short corner · Home");
     waitFor("home short corner",()->cards("SHORT_CORNER","A")==1&&confirmed());
+    cornerVisible("Home");
     status("stage","host confirmed final score, card removal and integration projection");
    }else{
     String code=args.getString("code"),ip=args.getString("ip");
@@ -495,6 +515,7 @@ public class PairTest extends Instrumentation {
     click("Short corner · Away");
     waitFor("away short corner",()->cards("SHORT_CORNER","B")==1&&pending()==0);
     waitFor("home short corner synced",()->cards("SHORT_CORNER","A")==1);
+    cornerVisible("Home");
     Thread.sleep(6000);status("stage","guest confirmed reconnect, clock and card undo");
    }
    result.putString("result","PASS "+(host?"host":"guest")+" score "+score("A")+":"+score("B"));

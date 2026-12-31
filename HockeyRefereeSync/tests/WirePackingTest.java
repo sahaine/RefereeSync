@@ -23,7 +23,7 @@ public final class WirePackingTest {
   String clock=Wire.pack("DELTA",session,"1","3","C",Wire.pack("123456","false","0","1700000000000"));
   String decoded=PacketCodec.decode(PacketCodec.encode(clock));
   String[] fields=Wire.unpack(decoded),c=Wire.unpack(fields[5]);
-  check(c[0].equals("123456")&&c[1].equals("false")&&c[2].equals("0")&&c[3].equals("0"),"wall time stays local");
-  System.out.println("PASS packed flags, player/format boundaries, truncation and private pause timestamp");
+  check(c[0].equals("123456")&&c[1].equals("false")&&c[2].equals("0")&&c[3].equals("1700000000000"),"clock time preserved for timeline");
+  System.out.println("PASS packed flags, player/format boundaries, truncation and clock timestamp round trip");
  }
 }

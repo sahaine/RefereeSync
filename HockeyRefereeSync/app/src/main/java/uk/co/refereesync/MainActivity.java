@@ -23,7 +23,7 @@ public final class MainActivity extends Activity {
     private MatchService service;
     private MatchService.ViewState view;
     private LinearLayout body;
-    private TextView clock,periodClock,penaltyClock,totalClock,breakClock,localTime,healthLine,peerLine,linkLine;
+    private TextView clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,localTime,healthLine,peerLine,linkLine;
     private String renderedKey="";
     private final LinkedHashMap<String,String[]> pendingPrompts=new LinkedHashMap<>();
     private AlertDialog scorerDialog;
@@ -390,6 +390,18 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(5);
         body.addView(makeButton(title,action,enabled),p);
     }
+    private void timelineRow(String clockTime,String matchTime,String periodTime,String action,boolean header){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0,dp(4),0,dp(4));
+        String[] values={clockTime,matchTime,periodTime,action};
+        int[] weights={22,18,23,37};
+        for(int i=0;i<values.length;i++){
+            TextView cell=label(values[i],header?12:13,header?muted:navy,header);
+            cell.setPadding(0,0,dp(3),0);
+            row.addView(cell,new LinearLayout.LayoutParams(0,-2,weights[i]));
+        }
+        body.addView(row);
+    }
     private void teamButtons(String title,Consumer<String> action,boolean enabled){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(48));rp.topMargin=dp(5);
@@ -447,6 +459,12 @@ public final class MainActivity extends Activity {
             long left=m.breakRemaining();setText(breakClock,left>0?"Interval · "+format((left+999)/1000*1000):"Interval complete");
         }
         setText(penaltyClock,penaltyText(m));
+        Edit corner=m.activeCorner();
+        if(cornerClock!=null&&corner!=null){
+            long left=CornerDetails.remaining(corner.target,System.currentTimeMillis());
+            setText(cornerClock,"Short corner · "+(corner.team.equals("A")?"Home":"Away")+" · "+
+                (CornerDetails.duration(corner.target)==0?"Re-award":left>0?"Preparation "+format((left+999)/1000*1000):"Preparation time elapsed"));
+        }
         setText(localTime,"Current local time "+new java.text.SimpleDateFormat("HH:mm:ss",Locale.UK).format(new Date()));
         setText(healthLine,healthText());setText(peerLine,peerText());
     }
@@ -599,7 +617,7 @@ public final class MainActivity extends Activity {
             body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(18),dp(16),dp(28));
             scroll.addView(body);setContentView(scroll);
         }else body.removeAllViews();
-        clock=periodClock=penaltyClock=totalClock=breakClock=localTime=healthLine=peerLine=linkLine=null;
+        clock=periodClock=penaltyClock=totalClock=breakClock=cornerClock=localTime=healthLine=peerLine=linkLine=null;
         LinearLayout heading=new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         ImageView mark=new ImageView(this);
@@ -620,6 +638,7 @@ public final class MainActivity extends Activity {
         if(view.usingNearby&&!view.connected)body.addView(label(view.notice,14,muted,false));
         MatchState m=view.state;
         if(m!=null){
+            boolean enabled=view.review.isEmpty()&&(view.editable||(view.connected&&view.ready&&!view.frozen));
             boolean master=(view.host?"H":"C").equals(m.owner);
             LinearLayout roleRow=new LinearLayout(this);
             roleRow.setOrientation(LinearLayout.HORIZONTAL);roleRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -635,8 +654,13 @@ public final class MainActivity extends Activity {
             periodClock=label(periodText(m)+" · remaining",17,navy,true);body.addView(periodClock);
             clock=label("",44,navy,true);body.addView(clock);
             totalClock=label("",13,muted,false);body.addView(totalClock);
-            penaltyClock=label(penaltyText(m),14,muted,false);body.addView(penaltyClock);
             if(m.canAdvance()){breakClock=label("",30,orange,true);body.addView(breakClock);}
+            penaltyClock=label(penaltyText(m),14,muted,false);body.addView(penaltyClock);
+            Edit corner=m.activeCorner();
+            if(corner!=null&&!corner.target.isEmpty()){
+                cornerClock=label("",22,orange,true);body.addView(cornerClock);
+                button("Corner taken",()->run(s->s.session.edit("CORNER_END",corner.team,corner.id),false),enabled);
+            }
             if(!view.review.isEmpty()){
                 body.addView(label("Not recorded: "+view.review,16,orange,true));
                 button("Retry reviewed tap",()->confirm("Retry this tap?","Confirm it was not already recorded on the other phone.",()->run(s->s.session.retryReview(),false)),!view.frozen);
@@ -648,30 +672,22 @@ public final class MainActivity extends Activity {
             if(m.canAdvance())button("Next period",()->run(s->s.session.edit("PERIOD","A",Integer.toString(m.period()+1)),false),
                 !view.frozen&&(view.editable||view.connected&&view.ready));
             gap(8);body.addView(label("Record event",19,navy,true));
-            boolean enabled=view.review.isEmpty()&&(view.editable||(view.connected&&view.ready&&!view.frozen));
             Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
             button("Undo last event",()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null);
             for(String kind:new String[]{"GOAL","GREEN","YELLOW","RED"})
                 teamButtons(kind,team->quickIncident(kind,team),enabled);
             teamButtons("Short corner",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
+            teamButtons("Corner re-award",team->run(s->s.session.edit("SHORT_CORNER",team,"reaward"),false),enabled);
             teamButtons("Sub",this::substitution,enabled);
             gap(8);body.addView(label("Match log",18,navy,true));
             localTime=label("",14,muted,false);body.addView(localTime);
             button("Share match log",this::shareMatchLog,true);
-            if(!m.clockEvents.isEmpty()){
-                body.addView(label("Clock history",14,muted,true));
-                for(int i=m.clockEvents.size()-1;i>=0;i--){
-                    MatchState.ClockEvent e=m.clockEvents.get(i);
-                    String action=e.running?(i==0&&m.clockEventsDropped==0?"Clock started":"Clock resumed"):"Clock paused";
-                    if(e.running&&e.pausedMs>=0)action+=" · paused for "+formatPause(e.pausedMs);
-                    body.addView(label(format(e.at)+" · "+action,14,navy,false));
-                }
-                if(m.clockEventsDropped>0)body.addView(label(m.clockEventsDropped+" older clock entries omitted",12,muted,false));
-            }
-            ArrayList<Edit> list=new ArrayList<>(m.incidents().values());Collections.reverse(list);
-            for(Edit e:list)body.addView(label(format(e.at)+" · "+e.team+" · "+(e.kind.equals("SHORT_CORNER")?"Short corner":e.kind)+IncidentDetails.display(e.kind,e.target),14,navy,false));
-            for(Edit e:m.log)if(e.kind.equals("FORMAT")||e.kind.equals("PERIOD"))
-                body.addView(label(format(e.at)+" · "+(e.kind.equals("FORMAT")?"Format "+e.target:"Period "+e.target+" started"),14,muted,false));
+            timelineRow("Clock Time","Match Time","Period Time","Action",true);
+            if(m.clockEventsDropped>0)body.addView(label(m.clockEventsDropped+" older clock entries omitted",12,muted,false));
+            List<MatchLogExport.Entry> entries=MatchLogExport.timeline(m);
+            if(entries.isEmpty())body.addView(label("No events recorded",14,muted,false));
+            for(MatchLogExport.Entry e:entries)timelineRow(MatchLogExport.clockTime(e.wall),
+                MatchLogExport.time(e.match),"P"+e.period+" "+MatchLogExport.time(e.periodTime),e.action,false);
         }
         gap(12);body.addView(label(view.state==null?"Link operators":"Match connection",19,navy,true));
         if(view.state==null){

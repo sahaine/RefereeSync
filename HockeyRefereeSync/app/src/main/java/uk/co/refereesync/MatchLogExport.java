@@ -1,17 +1,23 @@
 package uk.co.refereesync;
 
 import java.util.*;
+import java.text.SimpleDateFormat;
 
-/** Human-readable match report. Never includes pairing tokens, addresses or IDs. */
+/** One chronological, human-readable timeline for the screen and share sheet. */
 public final class MatchLogExport {
     private MatchLogExport(){}
-    private static String time(long ms){
+    public static String time(long ms){
         long seconds=Math.max(0,ms)/1000;
         return String.format(Locale.UK,"%02d:%02d",seconds/60,seconds%60);
     }
+    public static String clockTime(long wall){
+        return wall==0?"—":new SimpleDateFormat("HH:mm:ss",Locale.UK).format(new Date(wall));
+    }
     private static String team(String team){return team.equals("A")?"Home":"Away";}
     private static String details(MatchState.Edit e){
-        String text=team(e.team)+" "+(e.kind.equals("SHORT_CORNER")?"Short corner":e.kind);
+        if(e.kind.equals("SHORT_CORNER"))
+            return team(e.team)+" Short corner "+(!e.target.isEmpty()&&CornerDetails.duration(e.target)==0?"re-awarded":"awarded");
+        String text=team(e.team)+" "+e.kind;
         if(!e.target.isEmpty()){
             text+=IncidentDetails.display(e.kind,e.target);
             long duration=IncidentDetails.penaltyMs(e.target);
@@ -19,44 +25,72 @@ public final class MatchLogExport {
         }
         return text;
     }
+    public static final class Entry {
+        public final long wall,match,periodTime;
+        public final int period;
+        public final String action;
+        Entry(long wall,long match,int period,long periodTime,String action){
+            this.wall=wall;this.match=match;this.period=period;this.periodTime=periodTime;this.action=action;
+        }
+        public String line(){
+            return clockTime(wall)+" | "+time(match)+" | P"+period+" "+time(periodTime)+" | "+action;
+        }
+    }
+    private static Entry entry(MatchState m,long wall,long at,String action){
+        int period=1;
+        for(MatchState.Edit e:m.log)if(e.kind.equals("PERIOD")){
+            boolean before=wall>0&&e.wallAt>0?e.wallAt<=wall:e.at<at;
+            if(before)period=Math.max(period,Integer.parseInt(e.target));
+        }
+        long periodMs=(long)m.format()[1]*60000L;
+        return new Entry(wall,at,period,Math.max(0,Math.min(periodMs,at-(period-1)*periodMs)),action);
+    }
+    public static List<Entry> timeline(MatchState m){
+        ArrayList<Entry> entries=new ArrayList<>();
+        for(int i=0;i<m.clockEvents.size();i++){
+            MatchState.ClockEvent e=m.clockEvents.get(i);
+            String action=e.running?(i==0&&m.clockEventsDropped==0?"Clock started":"Clock resumed"):"Clock paused";
+            if(e.running&&e.pausedMs>=0)action+=" · paused for "+time(e.pausedMs);
+            entries.add(entry(m,e.wallAt,e.at,action));
+        }
+        Map<String,MatchState.Edit> known=new HashMap<>();
+        for(MatchState.Edit e:m.log){
+            String action;
+            if(e.kind.equals("FORMAT"))action="Format "+e.target;
+            else if(e.kind.equals("PERIOD"))action="Period "+e.target+" started";
+            else if(e.kind.equals("REMOVE")){
+                MatchState.Edit original=known.get(e.target);
+                action="Removed "+(original==null?"event":details(original));
+            }else if(e.kind.equals("CORNER_END")){
+                action=team(e.team)+" Short corner taken";
+            }else if(e.kind.equals("ANNOTATE")){
+                MatchState.Edit original=known.get(IncidentDetails.annotationId(e.target));
+                action="Player details updated for "+(original==null?"event":team(original.team)+" "+original.kind);
+                String target=IncidentDetails.annotatedPlayer(e.target);
+                action+=IncidentDetails.display(original==null?"GOAL":original.kind,target);
+                long duration=IncidentDetails.penaltyMs(target);
+                if(duration>0)action+=" · penalty "+time(duration);
+            }else {known.put(e.id,e);action=details(e);}
+            entries.add(entry(m,e.wallAt,e.at,action));
+        }
+        // Match time never advances during a pause; wall time breaks ties. Legacy
+        // records without wall timestamps retain their stable insertion order.
+        entries.sort(Comparator.comparingLong((Entry e)->e.match).thenComparingLong(e->e.wall)
+            .thenComparingInt(e->e.action.startsWith("Clock paused")?2:e.action.startsWith("Clock ")?0:1));
+        return entries;
+    }
     public static String text(MatchState m,String sync,int pending){
         StringBuilder b=new StringBuilder("RefereeSync match log\n");
         b.append("Score: Home ").append(m.score("A")).append(" : ").append(m.score("B")).append(" Away\n");
         b.append("Time: ").append(time(m.elapsed())).append(" · Period ").append(m.period())
             .append(" / ").append(m.format()[0]).append(" (").append(m.format()[1]).append(" min)\n");
-        b.append("Shared at (local): ").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss z",Locale.UK).format(new Date())).append("\n");
+        b.append("Shared at (local): ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss z",Locale.UK).format(new Date())).append("\n");
         b.append("Sync: ").append(sync).append("; pending changes: ").append(pending).append("\n");
-        b.append("\nClock history\n");
+        b.append("\nClock Time | Match Time | Period Time | Action\n");
         if(m.clockEventsDropped>0)b.append("Older clock entries omitted: ").append(m.clockEventsDropped).append("\n");
-        if(m.clockEvents.isEmpty())b.append("No clock changes recorded\n");
-        for(int i=0;i<m.clockEvents.size();i++){
-            MatchState.ClockEvent e=m.clockEvents.get(i);
-            b.append(time(e.at)).append(" · ").append(e.running?(i==0&&m.clockEventsDropped==0?"Clock started":"Clock resumed"):"Clock paused");
-            if(e.running&&e.pausedMs>=0)b.append(" · paused for ").append(time(e.pausedMs));
-            b.append("\n");
-        }
-        b.append("\nMatch events (recorded order)\n");
-        Map<String,MatchState.Edit> known=new HashMap<>();
-        if(m.log.isEmpty())b.append("No events recorded\n");
-        for(MatchState.Edit e:m.log){
-            b.append(time(e.at)).append(" · ");
-            if(e.kind.equals("FORMAT"))b.append("Format ").append(e.target);
-            else if(e.kind.equals("PERIOD"))b.append("Period ").append(e.target).append(" started");
-            else if(e.kind.equals("REMOVE")){
-                MatchState.Edit original=known.get(e.target);
-                b.append("Removed ").append(original==null?"event":details(original));
-            }else if(e.kind.equals("ANNOTATE")){
-                MatchState.Edit original=known.get(IncidentDetails.annotationId(e.target));
-                b.append("Player details updated for ").append(original==null?"event":team(original.team)+" "+original.kind);
-                String target=IncidentDetails.annotatedPlayer(e.target);
-                b.append(IncidentDetails.display(original==null?"GOAL":original.kind,target));
-                long duration=IncidentDetails.penaltyMs(target);
-                if(duration>0)b.append(" · penalty ").append(time(duration));
-            }else{
-                known.put(e.id,e);b.append(details(e));
-            }
-            b.append("\n");
-        }
+        List<Entry> entries=timeline(m);
+        if(entries.isEmpty())b.append("No events recorded\n");
+        for(Entry e:entries)b.append(e.line()).append("\n");
         return b.toString();
     }
 }

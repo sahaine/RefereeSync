@@ -15,7 +15,7 @@ public final class PacketCodec {
     private static final int MAGIC=0xd5, MAX=65535;
     private static final String[] TYPES={"","HELLO","STATE","WANT","OFFER","READY","REVOKE",
         "RELEASED","EDIT","CANCEL","ERROR","PING","PONG","SIM_BEGIN","SIM_RESUME","SIM_ACK","DELTA","RESYNC","GRANT","PATCH","TIME","ACK","CLOCK_SET","CLOCK_REPLY"};
-    private static final String[] KINDS={"GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD","ANNOTATE","SHORT_CORNER"};
+    private static final String[] KINDS={"GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD","ANNOTATE","SHORT_CORNER","CORNER_END"};
     private static final java.util.function.LongSupplier ZERO=()->0L;
     private static int index(String[] a,String s)throws IOException{
         for(int i=0;i<a.length;i++)if(a[i].equals(s))return i;
@@ -79,14 +79,15 @@ public final class PacketCodec {
     private static void edit(DataOutputStream o,Edit e)throws IOException{
         int kind=index(KINDS,e.kind),tag=0;
         if(!e.target.isEmpty()){
-            if(e.kind.equals("REMOVE"))tag=1;
+            if(e.kind.equals("REMOVE")||e.kind.equals("CORNER_END"))tag=1;
+            else if(e.kind.equals("SHORT_CORNER"))tag=7;
             else if(e.kind.equals("SUB"))tag=3;
             else if(e.kind.equals("FORMAT"))tag=4;
             else if(e.kind.equals("PERIOD"))tag=5;
             else if(e.kind.equals("ANNOTATE"))tag=6;
             else tag=2;
         }
-        id(o,e.id);o.writeByte(kind|(e.team.equals("B")?16:0)|(tag<<5));num(o,e.at);
+        id(o,e.id);o.writeByte(kind|(e.team.equals("B")?16:0)|(tag<<5));num(o,e.at);num(o,e.wallAt);
         String[] f=e.target.split(":",-1);
         switch(tag){
             case 0:break;
@@ -100,17 +101,18 @@ public final class PacketCodec {
             case 6:
                 IncidentDetails.annotationId(e.target);String[] a=e.target.split(":");
                 id(o,a[1]);num(o,positive(a[2]));num(o,positive(a[3]));break;
+            case 7:num(o,CornerDetails.started(e.target));num(o,CornerDetails.duration(e.target));break;
             default:throw new IOException("Target shape");
         }
     }
     private static Edit edit(DataInputStream i)throws IOException{
         String id=id(i);int flags=i.readUnsignedByte(),kind=flags&15,tag=flags>>>5;
         if(kind>=KINDS.length)throw new IOException("Invalid event");
-        String k=KINDS[kind],target="";long at=num(i);
+        String k=KINDS[kind],target="";long at=num(i),wallAt=num(i);
         try{
             switch(tag){
                 case 0:break;
-                case 1:if(!k.equals("REMOVE"))throw new IOException("Target kind");target=id(i);break;
+                case 1:if(!k.equals("REMOVE")&&!k.equals("CORNER_END"))throw new IOException("Target kind");target=id(i);break;
                 case 2:
                     if(k.equals("REMOVE")||k.equals("SUB")||k.equals("FORMAT")||k.equals("PERIOD"))throw new IOException("Target kind");
                     target=IncidentDetails.player(Long.toString(num(i)),num(i));break;
@@ -123,9 +125,14 @@ public final class PacketCodec {
                 case 5:if(!k.equals("PERIOD"))throw new IOException("Target kind");target=Long.toString(num(i));break;
                 case 6:if(!k.equals("ANNOTATE"))throw new IOException("Target kind");
                     target=IncidentDetails.annotation(id(i),Long.toString(num(i)),num(i));break;
+                case 7:
+                    if(!k.equals("SHORT_CORNER"))throw new IOException("Target kind");
+                    long started=num(i),duration=num(i);
+                    if(duration!=0&&duration!=CornerDetails.DEFAULT_MS)throw new IOException("Corner duration");
+                    target=CornerDetails.start(started,duration==0);break;
                 default:throw new IOException("Target shape");
             }
-            return new Edit(id,k,(flags&16)==0?"A":"B",target,at);
+            return new Edit(id,k,(flags&16)==0?"A":"B",target,at,wallAt);
         }catch(RuntimeException ex){throw new IOException("Invalid event",ex);}
     }
     private static void journal(DataOutputStream o,String s)throws IOException{
@@ -143,7 +150,7 @@ public final class PacketCodec {
         num(o,m.elapsed());o.writeBoolean(m.running);num(o,m.log.size());
         for(Edit e:m.log)edit(o,e);
         num(o,m.clockEventsDropped);num(o,m.clockEvents.size());
-        for(MatchState.ClockEvent e:m.clockEvents){num(o,e.revision);num(o,e.at);num(o,((e.pausedMs+1)<<1)|(e.running?1:0));}
+        for(MatchState.ClockEvent e:m.clockEvents){num(o,e.revision);num(o,e.at);num(o,((e.pausedMs+1)<<1)|(e.running?1:0));num(o,e.wallAt);}
         num(o,m.breakElapsed());
     }
     private static String state(DataInputStream i)throws IOException{
@@ -155,7 +162,7 @@ public final class PacketCodec {
         try{for(int k=0;k<n;k++)m.apply(edit(i));}catch(RuntimeException ex){throw new IOException("State edits",ex);}
         m.clockEventsDropped=num(i);long clocks=num(i);
         if(clocks>MatchState.MAX_CLOCK_EVENTS)throw new IOException("Clock history size");
-        try{for(int k=0;k<clocks;k++){long rev=num(i),at=num(i),flags=num(i);m.recordClock(rev,at,(flags&1)!=0,(flags>>>1)-1);}}
+        try{for(int k=0;k<clocks;k++){long rev=num(i),at=num(i),flags=num(i);m.recordClock(rev,at,(flags&1)!=0,(flags>>>1)-1,num(i));}}
         catch(RuntimeException ex){throw new IOException("Clock history",ex);}
         try{m.restoreBreakElapsed(num(i));}catch(RuntimeException ex){throw new IOException("Break time",ex);}
         return m.encode();
@@ -173,9 +180,9 @@ public final class PacketCodec {
                 case "HELLO":
                     if(f.length!=6&&f.length!=9)throw new IOException("HELLO");
                     id(o,f[1]);num(o,positive(f[2]));journal(o,f[3]);o.writeBoolean(Boolean.parseBoolean(f[4]));num(o,positive(f[5]));
-                    if("6".equals(f[5])||"7".equals(f[5])||"8".equals(f[5])||"9".equals(f[5])||"10".equals(f[5])||"11".equals(f[5])||"12".equals(f[5])||"13".equals(f[5])||"14".equals(f[5])||"15".equals(f[5])||"16".equals(f[5])||"17".equals(f[5])){
+                    if("6".equals(f[5])||"7".equals(f[5])||"8".equals(f[5])||"9".equals(f[5])||"10".equals(f[5])||"11".equals(f[5])||"12".equals(f[5])||"13".equals(f[5])||"14".equals(f[5])||"15".equals(f[5])||"16".equals(f[5])||"17".equals(f[5])||"18".equals(f[5])||"18".equals(f[5])){
                         if(f.length!=9)throw new IOException("HELLO proof");
-                        num(o,positive(f[6]));num(o,positive(f[7]));if(f[5].equals("7")||f[5].equals("8")||f[5].equals("9")||f[5].equals("10")||f[5].equals("11")||f[5].equals("12")||f[5].equals("13")||f[5].equals("14")||f[5].equals("15")||f[5].equals("16")||f[5].equals("17"))proof(o,f[8]);else str(o,f[8],64);
+                        num(o,positive(f[6]));num(o,positive(f[7]));if(f[5].equals("7")||f[5].equals("8")||f[5].equals("9")||f[5].equals("10")||f[5].equals("11")||f[5].equals("12")||f[5].equals("13")||f[5].equals("14")||f[5].equals("15")||f[5].equals("16")||f[5].equals("17")||f[5].equals("18")||f[5].equals("18"))proof(o,f[8]);else str(o,f[8],64);
                     }else if(f.length!=6)throw new IOException("HELLO version");break;
                 case "CLOCK_SET":
                     if(f.length!=5||!(f[4].equals("true")||f[4].equals("false")))throw new IOException("Clock set");
@@ -209,7 +216,7 @@ public final class PacketCodec {
                         String[] c=Wire.unpack(f[5]);if((c.length!=2&&c.length!=4)||!(c[1].equals("true")||c[1].equals("false")))throw new IOException("Clock");
                         long duration=c.length==4?positive(c[2]):0;
                         if(duration>31536000001L)throw new IOException("Clock duration");
-                        o.writeByte(1);num(o,positive(c[0]));num(o,(duration<<1)|(Boolean.parseBoolean(c[1])?1:0));
+                        o.writeByte(1);num(o,positive(c[0]));num(o,(duration<<1)|(Boolean.parseBoolean(c[1])?1:0));num(o,c.length==4?positive(c[3]):0);
                     }else throw new IOException("Delta kind");break;
                 case "PING":case "PONG": if(f.length!=3)throw new IOException("Ping");num(o,positive(f[1]));num(o,positive(f[2]));break;
                 case "SIM_BEGIN": if(f.length!=3)throw new IOException("Simulation");id(o,f[1]);num(o,positive(f[2]));break;
@@ -230,9 +237,9 @@ public final class PacketCodec {
             switch(t){
                 case "HELLO":{
                     String sid=id(i),ep=Long.toString(num(i)),j=journal(i),rel=Boolean.toString(i.readBoolean()),v=Long.toString(num(i));
-                    if(v.equals("6")||v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")||v.equals("15")||v.equals("16")||v.equals("17")){
+                    if(v.equals("6")||v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")||v.equals("15")||v.equals("16")||v.equals("17")||v.equals("18")||v.equals("18")){
                         String rev=Long.toString(num(i)),count=Long.toString(num(i));
-                        f=Wire.pack(t,sid,ep,j,rel,v,rev,count,(v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")||v.equals("15")||v.equals("16")||v.equals("17"))?proof(i):str(i,64));
+                        f=Wire.pack(t,sid,ep,j,rel,v,rev,count,(v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")||v.equals("15")||v.equals("16")||v.equals("17")||v.equals("18")||v.equals("18"))?proof(i):str(i,64));
                     }else f=Wire.pack(t,sid,ep,j,rel,v);break;
                 }
                 case "CLOCK_SET":{
@@ -262,9 +269,9 @@ public final class PacketCodec {
                     int kind=i.readUnsignedByte();
                     if(kind==0)f=Wire.pack(t,session,epoch,revision,"E",edit(i).encode());
                     else if(kind==1){
-                        long ms=num(i),flags=num(i);
+                        long ms=num(i),flags=num(i),wallAt=num(i);
                         f=Wire.pack(t,session,epoch,revision,"C",Wire.pack(Long.toString(ms),
-                            Boolean.toString((flags&1)!=0),Long.toString(flags>>>1),"0"));
+                            Boolean.toString((flags&1)!=0),Long.toString(flags>>>1),Long.toString(wallAt)));
                     }
                     else throw new IOException("Delta kind");break;
                 }

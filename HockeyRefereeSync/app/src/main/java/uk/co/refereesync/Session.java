@@ -150,7 +150,7 @@ public final class Session {
         peerConfirmedRevision=peerConfirmedEpoch=-1;
         lastRx=lastPing=lastClockSync=now.getAsLong();rttMs=-1;log("LINK_OPEN");
         notice="Connecting match state";
-        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"17",
+        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"18",
             state==null?"0":Long.toString(state.revision),state==null?"0":Integer.toString(state.log.size()),
             state==null?"":state.prefixProof(state.log.size()));
         persist.run();
@@ -174,7 +174,10 @@ public final class Session {
         if(state==null){notice="Join or start a match first";return;}
         if(clockIntent!=null){notice="Clock handover is pending";return;}
         if(reviewIntent!=null){notice="Review the previous unrecorded tap first";return;}
-        Edit e=new Edit(id,kind,team,target==null?"":target,state.elapsed());
+        long wallNow=Math.max(0,Math.min(253402300799999L,wall.getAsLong()));
+        if(kind.equals("SHORT_CORNER")&&(target==null||target.isEmpty()||target.equals("reaward")))
+            target=CornerDetails.start(Math.max(1,wallNow),"reaward".equals(target));
+        Edit e=new Edit(id,kind,team,target==null?"":target,state.elapsed(),wallNow);
         try{state.validateAction(e);}catch(IllegalArgumentException ex){notice=ex.getMessage();return;}
         log("EDIT_INTENT kind="+e.kind+" team="+e.team+" id="+shortId(e.id));
         if(canEdit()){applyLocal(e);return;}
@@ -295,10 +298,10 @@ public final class Session {
         long wallNow=Math.max(0,Math.min(253402300799999L,wall.getAsLong()));
         long pausedMs=running&&state.pauseWallMs>0?Math.max(0,Math.min(31536000000L,wallNow-state.pauseWallMs)):-1;
         state.pauseWallMs=running?0:wallNow;
-        state.toggleClock();state.revision++;state.recordClock(state.revision,state.elapsed(),state.running,pausedMs);
+        state.toggleClock();state.revision++;state.recordClock(state.revision,state.elapsed(),state.running,pausedMs,wallNow);
         notice=state.running?"Clock started":"Clock paused";log("CLOCK_TOGGLED");persist.run();
         if(ready)emit("DELTA",state.session,Long.toString(state.epoch),Long.toString(state.revision),"C",
-            Wire.pack(Long.toString(state.elapsed()),Boolean.toString(state.running),Long.toString(pausedMs+1),Long.toString(state.pauseWallMs)));
+            Wire.pack(Long.toString(state.elapsed()),Boolean.toString(state.running),Long.toString(pausedMs+1),Long.toString(wallNow)));
     }
     private void sendState(){if(state!=null){persist.run();emit("STATE",state.encode());}}
     private void sendEditDelta(Edit e){
@@ -363,7 +366,7 @@ public final class Session {
         if(type.equals("HELLO")){
             ready=false;
             if(recoveryHold){emit("ERROR","Recovered snapshot requires manual review.");return;}
-            if(f.length!=9||!"17".equals(f[5])){
+            if(f.length!=9||!"18".equals(f[5])){
                 ready=false;notice="Protocol version mismatch; update both phones";
                 emit("ERROR",notice);log("VERSION_MISMATCH");return;
             }
@@ -528,9 +531,9 @@ public final class Session {
                 String[] clock=Wire.unpack(f[5]);if(clock.length!=4||!(clock[1].equals("true")||clock[1].equals("false")))throw new IllegalArgumentException("Clock delta");
                 long ms=Long.parseLong(clock[0]),duration=Long.parseLong(clock[2])-1,pauseWall=Long.parseLong(clock[3]);
                 if(ms<0||ms>86400000L||duration < -1||duration>31536000000L||pauseWall<0||pauseWall>253402300799999L)throw new IllegalArgumentException("Clock");
-                state.baseMs=ms;state.anchorMs=now.getAsLong();state.running=Boolean.parseBoolean(clock[1]);state.pauseWallMs=pauseWall;
+                state.baseMs=ms;state.anchorMs=now.getAsLong();state.running=Boolean.parseBoolean(clock[1]);state.pauseWallMs=state.running?0:pauseWall;
                 if(!state.running)state.startBreakIfNeeded();
-                state.recordClock(rev,ms,state.running,duration);
+                state.recordClock(rev,ms,state.running,duration,pauseWall);
             }else throw new IllegalArgumentException("Delta kind");
             state.revision=rev;notice=journal.isEmpty()?"Synced":"Sync pending";reconcileReview();
             log("DELTA_APPLIED kind="+f[4]);persist.run();acknowledge();return;
