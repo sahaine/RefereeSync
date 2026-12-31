@@ -31,3 +31,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/p
 java -cp build/protocol-test PairingInputTest
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/integration/MatchSnapshot.java" "$SRC/integration/WhistleMatchAdapter.java" tests/WhistleAdapterTest.java
 java -cp build/protocol-test WhistleAdapterTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/PairingCode.java" "$SRC/PairingGate.java" "$SRC/AutoTls.java" tests/AutoPairTest.java
+java -cp build/protocol-test uk.co.refereesync.AutoPairTest build/protocol-test/tls-test.p12

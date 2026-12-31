@@ -37,7 +37,8 @@ public final class MatchService extends Service implements MatchTransport.Listen
         public final MatchState state;
         public final boolean host,connected,ready,frozen,editable,simulation,usingWifi,reconnecting;
         public final int pending,queueDepth;public final long rttMs,queueHighWater,queueMaxAgeMs,peerConfirmedRevision;
-        public final String notice,health,transport,code,addresses,review;
+        public final String notice,health,transport,code,addresses,review,confirmation;
+        public final java.util.List<LanDiscovery.Peer> peers;
         ViewState(MatchService s){
             Session m=s.session;state=m==null||m.state==null?null:m.state.copy(s.now);
             peerConfirmedRevision=m==null?-1:m.peerConfirmedRevision();rttMs=m==null?-1:m.roundTripMs();queueDepth=s.active==null?0:s.active.queueDepth();
@@ -48,6 +49,8 @@ public final class MatchService extends Service implements MatchTransport.Listen
             notice=!s.fatal.isEmpty()?s.fatal:m==null?"Starting":m.notice;
             health=m==null?"Starting":m.syncHealth();simulation=s.outage!=null&&s.outage.active();
             reconnecting=s.retryScheduled;usingWifi=s.active==s.wifi;transport=s.active==null?"None":s.active.name();
+            confirmation=s.wifi==null?"":s.wifi.confirmationCode();
+            peers=s.wifi==null?java.util.Collections.emptyList():s.wifi.peers();
             code=s.wifi==null?"":s.wifi.pairingCode();addresses=code.isEmpty()?"":WifiLink.localAddresses();
         }
     }
@@ -90,7 +93,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
     private String signature(){
         Session m=session;if(m==null)return fatal;
         return fatal+"|"+m.displayFingerprint()+"|"+retryScheduled+"|"+
-            (wifi==null?"":wifi.pairingCode())+"|"+(outage!=null&&outage.active())+"|"+(active==wifi);
+            (wifi==null?"":wifi.pairingCode()+"|"+wifi.confirmationCode()+"|"+wifi.peers().size())+"|" +(outage!=null&&outage.active())+"|"+(active==wifi);
     }
     // Optional in-process integration seam. The callback must only enqueue
     // work; never perform network I/O on the serial match engine.
@@ -256,6 +259,22 @@ public final class MatchService extends Service implements MatchTransport.Listen
         if(active==null){session.notice="Bluetooth unavailable";return;}
         session.notice="Listening";if(useWifi)wifi.listen();else bluetooth.listen();
     }
+    void newAutoHost(){
+        if(!fatal.isEmpty())return;
+        stopLink();session=make(true);prefs.edit().remove("peer").apply();
+        active=wifi;save();session.notice="Advertising nearby match";wifi.listen(true);
+    }
+    void discover(){
+        if(session.host)return;
+        stopLink();active=wifi;session.notice="Searching for nearby matches";wifi.search();
+    }
+    void joinDiscovered(String ip,String pin){
+        if(session.host)return;
+        stopLink();active=wifi;session.notice="Connecting to selected match";
+        // A fresh confirmation is required on every new connection.
+        wifi.connect(ip,pin,true);
+    }
+    void confirmLink(boolean yes){if(wifi!=null)wifi.confirmPair(yes);}
     void listen(boolean useWifi){
         if(!session.host)return;stopLink();active=useWifi?wifi:bluetooth;
         if(active==null){session.notice="Bluetooth unavailable";return;}

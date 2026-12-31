@@ -26,6 +26,8 @@ public final class WifiLink implements MatchTransport {
     private final BoundedWriter writes=new BoundedWriter(128);
     private final SecureRandom random=new SecureRandom();
     private final StreamGuard streams=new StreamGuard();
+    private final PairingGate gate=new PairingGate();
+    private final LanDiscovery discovery;
     private volatile int generation;
     private volatile ServerSocket server;
     private volatile Socket socket;
@@ -33,16 +35,22 @@ public final class WifiLink implements MatchTransport {
     private volatile long streamToken;
     private volatile String code="";
     public WifiLink(Context c,MatchTransport.Listener l){this(c,l,new Handler(Looper.getMainLooper()));}
-    public WifiLink(Context c,MatchTransport.Listener l,Handler callback){context=c.getApplicationContext();listener=l;main=callback;}
+    public WifiLink(Context c,MatchTransport.Listener l,Handler callback){context=c.getApplicationContext();listener=l;main=callback;
+        discovery=new LanDiscovery(context,()->main.post(()->listener.status("Nearby match discovery updated")));}
     public int queueDepth(){return writes.depth();}
     public long queueHighWater(){return writes.highWater();}
     public long queueMaxAgeMs(){return writes.maxAgeMs();}
     public String name(){return "Wi-Fi LAN";}
     public String pairingCode(){return code;}
+    String confirmationCode(){return gate.code();}
+    void confirmPair(boolean yes){gate.decide(yes);}
+    java.util.List<LanDiscovery.Peer> peers(){return discovery.peers();}
+    void search(){stop();discovery.search();}
+    private void changed(){main.post(()->listener.status("Confirm the linking code on both phones"));}
     private static void close(Closeable c){if(c!=null)try{c.close();}catch(IOException ignored){}}
     public synchronized void stop(){
         DiagLog.i("WIFI","stop generation="+generation);
-        generation++;streams.invalidate();writes.clear();close(socket);close(server);socket=null;server=null;output=null;code="";
+        generation++;gate.decide(false);discovery.stop();streams.invalidate();writes.clear();close(socket);close(server);socket=null;server=null;output=null;code="";
     }
     public void destroy(){stop();writes.close();}
     private void post(int g,Runnable r){main.post(()->{if(g==generation)r.run();});}
@@ -67,7 +75,8 @@ public final class WifiLink implements MatchTransport {
         }
         return b.toString();
     }
-    public synchronized void listen(){
+    public void listen(){listen(false);}
+    public synchronized void listen(boolean automatic){
         stop();final String secret=TlsChannel.newCode(random);final int g=generation;
         DiagLog.i("WIFI","LAN listener requested");
         new Thread(()->{
@@ -76,6 +85,7 @@ public final class WifiLink implements MatchTransport {
                 ServerSocket ss=new ServerSocket();
                 ss.setReuseAddress(true);ss.bind(new InetSocketAddress(PORT),4);
                 synchronized(this){if(g!=generation){close(ss);return;}server=ss;code=secret+identity.pin;}
+                if(automatic)discovery.advertise(identity.pin,PORT);
                 DiagLog.i("WIFI","LAN listening port="+PORT);
                 post(g,()->listener.status("Wi-Fi listening · port "+PORT));
                 while(g==generation){
@@ -85,7 +95,9 @@ public final class WifiLink implements MatchTransport {
                         s.setSoTimeout(TIMEOUT);s.setTcpNoDelay(true);
                         DataInputStream in=new DataInputStream(s.getInputStream());
                         DataOutputStream out=new DataOutputStream(s.getOutputStream());
-                        TlsChannel secure=TlsChannel.server(s,identity.context,secret);
+                        if(automatic)s.setSoTimeout(70000);
+                        TlsChannel secure=automatic?AutoTls.server(s,identity.context,identity.pin,gate,this::changed):
+                            TlsChannel.server(s,identity.context,secret);
                         s.setSoTimeout(0);
                         DiagLog.i("WIFI","pairing authenticated");
                         runSocket(g,s,secure);
@@ -103,7 +115,8 @@ public final class WifiLink implements MatchTransport {
             }
         },"wifi-listen").start();
     }
-    public synchronized void connect(String ip,String secret){
+    public void connect(String ip,String secret){connect(ip,secret,false);}
+    public synchronized void connect(String ip,String secret,boolean automatic){
         stop();final int g=generation;
         DiagLog.i("WIFI","connect requested");
         new Thread(()->{
@@ -126,7 +139,8 @@ public final class WifiLink implements MatchTransport {
                 DataInputStream in=new DataInputStream(s.getInputStream());
                 DataOutputStream out=new DataOutputStream(s.getOutputStream());
                 stage="TLS/pairing";post(g,()->listener.status("Authenticating Wi-Fi connection"));
-                TlsChannel secure=TlsChannel.client(s,secret);
+                if(automatic)s.setSoTimeout(70000);
+                TlsChannel secure=automatic?AutoTls.client(s,secret,gate,this::changed):TlsChannel.client(s,secret);
                 s.setSoTimeout(0);
                 DiagLog.i("WIFI","connect authenticated ms="+(SystemClock.elapsedRealtime()-start));
                 runSocket(g,s,secure);

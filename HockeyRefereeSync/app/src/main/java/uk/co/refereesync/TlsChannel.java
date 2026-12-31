@@ -14,7 +14,7 @@ public final class TlsChannel implements Closeable {
     private final CompactFrames frames=new CompactFrames();
     private final DataInputStream in;
     private final DataOutputStream out;
-    private TlsChannel(SSLSocket s)throws IOException{
+    TlsChannel(SSLSocket s)throws IOException{
         socket=s;in=new DataInputStream(s.getInputStream());out=new DataOutputStream(s.getOutputStream());
     }
     private static byte[] hash(byte[] b)throws GeneralSecurityException{
@@ -33,7 +33,7 @@ public final class TlsChannel implements Closeable {
         if(s==null||!s.matches("[0-9a-fA-F]{32}"))throw new IOException("Invalid pairing code");
         byte[] b=new byte[16];for(int j=0;j<16;j++)b[j]=(byte)Integer.parseInt(s.substring(j*2,j*2+2),16);return b;
     }
-    private static void configure(SSLSocket s,boolean client){
+    static void configure(SSLSocket s,boolean client){
         s.setUseClientMode(client);
         java.util.List<String> supported=Arrays.asList(s.getSupportedProtocols());
         java.util.ArrayList<String> enabled=new java.util.ArrayList<>();

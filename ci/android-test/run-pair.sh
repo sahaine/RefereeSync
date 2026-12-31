@@ -71,6 +71,25 @@ wait "$host" || true
 grep -E 'INSTRUMENTATION_(RESULT|CODE):| WIFI ' "$TMP/host" "$TMP/guest" | tr -d '\r' || true
 grep -q 'result=PASS host' "$TMP/host" && grep -q 'result=PASS guest' "$TMP/guest" || { echo "Two-device test failed"; exit 1; }
 echo "PASS: installed Android services paired and exchanged goals in both directions"
+# Exercise the new short-code protocol on the installed apps. The emulator
+# networks may be isolated, so reuse the same verified TCP redirection.
+"$ADB" -s emulator-5554 shell am instrument -w -r -e role autohost uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/ah" 2>&1 & host=$!
+pin=""
+for i in $(seq 1 120); do
+ pin=$(sed -n 's/^INSTRUMENTATION_STATUS: publicPin=\([0-9A-F]*\).*/\1/p' "$TMP/ah" | tr -d '\r' | head -1)
+ [[ ${#pin} == 32 ]] && break
+ if ! kill -0 "$host" 2>/dev/null; then echo "Automatic host failed"; exit 1; fi
+ sleep 2
+done
+[[ ${#pin} == 32 ]] || { echo "Automatic host timed out"; exit 1; }
+timeout 240 "$ADB" -s emulator-5556 shell am instrument -w -r -e role autoguest -e pin "$pin" -e ip "$ip" uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/ag" 2>&1
+wait "$host" || true
+a=$(sed -n 's/^INSTRUMENTATION_STATUS: linkCode=\([0-9]*\).*/\1/p' "$TMP/ah" | tr -d '\r' | head -1)
+b=$(sed -n 's/^INSTRUMENTATION_STATUS: linkCode=\([0-9]*\).*/\1/p' "$TMP/ag" | tr -d '\r' | head -1)
+[[ ${#a} == 6 && "$a" == "$b" ]] || { echo "Link codes did not match"; exit 1; }
+grep -q 'result=PASS autohost' "$TMP/ah" && grep -q 'result=PASS autoguest' "$TMP/ag" || { echo "Automatic pairing failed"; exit 1; }
+unset pin a b
+echo "PASS: installed apps confirmed matching short codes and exchanged goals"
 for dev in emulator-5554 emulator-5556; do
  timeout 120 "$ADB" -s "$dev" shell am instrument -w -r -e role reset uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/reset" 2>&1
  grep -q 'result=PASS reset' "$TMP/reset" || { echo "Cold-start reset failed on $dev"; exit 1; }

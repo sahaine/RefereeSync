@@ -102,7 +102,7 @@ public class PairTest extends Instrumentation {
   AccessibilityServiceInfo info=ui.getServiceInfo();
   info.flags|=AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS|AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
   ui.setServiceInfo(info);
-  click("Scan Wi-Fi QR");
+  click("Advanced connection options");click("Scan Wi-Fi QR");
   boolean shutter=false,confirmed=false;String lastPackage="";
   long deadline=SystemClock.elapsedRealtime()+60000;
   while(SystemClock.elapsedRealtime()<deadline){
@@ -158,13 +158,45 @@ public class PairTest extends Instrumentation {
     waitFor("cold start empty",()->empty());
     result.putString("result","PASS reset");finish(Activity.RESULT_OK,result);return;
    }
+   boolean autoHost="autohost".equals(role),autoGuest="autoguest".equals(role);
+   if(autoHost||autoGuest){
+    if(autoHost){
+     engine(s->{call(s,"newAutoHost",new Class[]{});return null;});
+     AtomicReference<String> pin=new AtomicReference<>();
+     waitFor("automatic host ready",()->{
+      String v=(String)engine(s->call(get(s,"wifi"),"pairingCode",new Class[]{}));
+      if(v!=null&&v.length()==64){pin.set(v.substring(32));return true;}return false;
+     });
+     status("publicPin",pin.get());
+    }else{
+     String pin=args.getString("pin"),ip=args.getString("ip");
+     if(pin==null||ip==null)throw new Exception("missing discovered endpoint");
+     engine(s->{call(s,"joinDiscovered",new Class[]{String.class,String.class},ip,pin);return null;});
+    }
+    AtomicReference<String> code=new AtomicReference<>();
+    waitFor("linking prompt",()->{
+     String v=(String)engine(s->call(get(s,"wifi"),"confirmationCode",new Class[]{}));
+     if(v!=null&&v.matches("[0-9]{6}")){code.set(v);return true;}return false;
+    });
+    status("linkCode",code.get());
+    engine(s->{call(s,"confirmLink",new Class[]{boolean.class},true);return null;});
+    waitFor("mutual approval",()->ready());
+    if(autoHost){
+     click("GOAL · Home");waitFor("guest goal",()->score("B")==1);
+    }else{
+     waitFor("host goal",()->score("A")==1);click("GOAL · Away");
+     waitFor("guest goal committed",()->score("B")==1&&pending()==0);
+    }
+    waitFor("both goals",()->score("A")==1&&score("B")==1);
+    Thread.sleep(3000);result.putString("result","PASS "+role);finish(Activity.RESULT_OK,result);return;
+   }
    boolean qrHost="qrhost".equals(role),qrGuest="qrguest".equals(role);
    if(qrHost){
     engine(s->{call(s,"newHost",new Class[]{boolean.class},true);return null;});
     AtomicReference<String> code=new AtomicReference<>();
     waitFor("QR host code",()->{String v=(String)engine(s->call(get(s,"wifi"),"pairingCode",new Class[]{}));if(v!=null&&v.length()==64){code.set(v);return true;}return false;});
     status("pairCode",code.get());
-    click("Show Wi-Fi QR");status("cameraStage","host QR displayed");
+    click("Advanced connection options");click("Show Wi-Fi QR");status("cameraStage","host QR displayed");
     waitFor("QR guest ready",()->ready());
     sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
     click("GOAL · Home");waitFor("QR guest goal",()->score("B")==1);

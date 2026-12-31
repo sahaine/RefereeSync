@@ -25,14 +25,28 @@ public final class MainActivity extends Activity {
     private LinearLayout body;
     private TextView clock;
     private ScrollView scroll;
-    private boolean wantWifiDetails=false,testsRunning=false;
+    private boolean wantWifiDetails=false,testsRunning=false,advanced=false;
     private Runnable afterPermission;
     private String shownCode="";
+    private String shownConfirmation="";
+    private AlertDialog pairingDialog;
     private String[] pendingQr;
     private static final int PERMISSION=10,ENABLE=11,NOTIFICATIONS=12;
     private final int navy=0xff14232f,orange=0xfff47a20,muted=0xff506474;
     private final Consumer<MatchService.ViewState> observer=v->{
         view=v;render();
+        if(v.confirmation.isEmpty()){
+            shownConfirmation="";
+            if(pairingDialog!=null){pairingDialog.dismiss();pairingDialog=null;}
+        }else if(!v.confirmation.equals(shownConfirmation)){
+            if(pairingDialog!=null)pairingDialog.dismiss();
+            shownConfirmation=v.confirmation;
+            pairingDialog=new AlertDialog.Builder(this).setTitle("Confirm linking code")
+                .setMessage("Linking code: "+v.confirmation+"\n\nOnly confirm if this exact code is shown on the other operator's phone.")
+                .setPositiveButton("Codes match",(d,w)->run(s->s.confirmLink(true),false))
+                .setNegativeButton("Reject",(d,w)->run(s->s.confirmLink(false),false))
+                .setOnCancelListener(d->run(s->s.confirmLink(false),false)).show();
+        }
         if(wantWifiDetails&&!v.code.isEmpty()&&!v.code.equals(shownCode)){
             wantWifiDetails=false;shownCode=v.code;showWifi(v);
         }
@@ -57,6 +71,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onStop(){
         if(service!=null)service.observe(null);
+        if(pairingDialog!=null){pairingDialog.dismiss();pairingDialog=null;}shownConfirmation="";
         unbindService(binding);service=null;ui.removeCallbacks(tick);super.onStop();
     }
     private void run(Consumer<MatchService> action,boolean start){
@@ -256,7 +271,7 @@ public final class MainActivity extends Activity {
         int old=scroll==null?0:scroll.getScrollY();scroll=new ScrollView(this);scroll.setBackgroundColor(0xfff1f4f6);
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(18),dp(16),dp(28));
         scroll.addView(body);setContentView(scroll);
-        body.addView(label("REFEREE SYNC LAB · 1.4 integration",13,orange,true));body.addView(label("Hockey match",28,navy,true));
+        body.addView(label("REFEREE SYNC LAB · 1.5 nearby linking",13,orange,true));body.addView(label("Hockey match",28,navy,true));
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
         body.addView(label((view.connected?"● "+view.transport:"○ Offline")+" · "+view.notice,14,muted,false));
         MatchState m=view.state;
@@ -286,7 +301,25 @@ public final class MainActivity extends Activity {
             ArrayList<Edit> list=new ArrayList<>(m.incidents().values());Collections.reverse(list);
             for(Edit e:list)body.addView(label(format(e.at)+" · "+e.team+" · "+e.kind,14,navy,false));
         }
-        gap(12);body.addView(label("Connection",19,navy,true));
+        gap(12);body.addView(label("Link operators",19,navy,true));
+        if(!view.host){
+            button("Find nearby matches",()->run(MatchService::discover,true),true);
+            for(LanDiscovery.Peer peer:view.peers){
+                button("Join "+peer.name,()->{
+                    if(view!=null&&view.state!=null)confirm("Join this match?","This replaces the local match.",()->run(s->s.joinDiscovered(peer.ip,peer.pin),true));
+                    else run(s->s.joinDiscovered(peer.ip,peer.pin),true);
+                },true);
+            }
+        }
+        button("Start match",()->{
+            Runnable start=()->run(MatchService::newAutoHost,true);
+            if(view!=null&&view.state!=null)confirm("Start a new match?","This replaces the local match.",start);
+            else start.run();
+        },true);
+        body.addView(label("Both phones must be on the same reachable Wi-Fi network. Compare the code on both phones; no typing is needed.",13,muted,false));
+        if(view.host)button("Switch to join another match",this::switchToJoin,true);
+        gap(12);button(advanced?"Hide advanced connection options":"Advanced connection options",()->{advanced=!advanced;render();},true);
+        if(advanced){
         button("Start new host match (Bluetooth)",()->host(false,true),true);
         button("Start new host match (Wi-Fi)",()->host(true,true),true);
         if(view.host){
@@ -301,6 +334,7 @@ public final class MainActivity extends Activity {
             if(m!=null)button("Join a different match",()->confirm("Clear local match?","Pending edits will be removed.",()->run(MatchService::newJoin,false)),true);
         }
         button("Android Bluetooth settings",()->startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)),true);
+        }
         button("Disconnect transport",()->run(MatchService::end,false),view.connected||view.reconnecting);
         button("Simulate connection drop",()->new AlertDialog.Builder(this).setTitle("Drop duration")
           .setItems(new String[]{"5 seconds","15 seconds","30 seconds"},(d,i)->run(s->s.simulate(new int[]{5,15,30}[i]),false)).show(),view.connected&&view.ready);
