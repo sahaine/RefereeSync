@@ -16,7 +16,7 @@ public final class MatchLogExportTest {
   check(timeline.get(0).action.startsWith("Removed"),"latest event first");
   String out=MatchLogExport.text(m,"Sync pending",1);
   for(String expected:new String[]{"Home 1 : 0 Away","pending changes: 1","Clock resumed · paused for 01:05",
-      "Home Field goal · #9","Away YELLOW · #12 · penalty 05:00",
+      "Home Field goal · #9","Away YELLOW · #12 · 05:00",
       "SUB · #12 off, #15 on","Removed Away YELLOW"})check(out.contains(expected),expected);
   check(!out.contains(goal)&&!out.contains(card)&&!out.contains(m.session),"no internal IDs");
   check(!out.contains("Player details updated for"),"no redundant annotation row");
