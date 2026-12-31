@@ -25,7 +25,7 @@ public final class MainActivity extends Activity {
     private MatchService.ViewState view;
     private LinearLayout body,top,screenShell;
     private TextView scoreLine,clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,healthLine,linkLine;
-    private Button homePenalty,awayPenalty;
+    private TextView homePenalty,awayPenalty;
     private LinearLayout penaltyRow;
     private Button cornerTaken;
     private String penaltyStyle="";
@@ -696,7 +696,7 @@ public final class MainActivity extends Activity {
         }
         penaltyStyle=style.toString();return b;
     }
-    private void updatePenaltySide(Button button,MatchState m,String team){
+    private void updatePenaltySide(TextView button,MatchState m,String team){
         if(button==null)return;
         CharSequence penalties=penaltyText(m,team);
         String heading=team.equals("A")?"HOME":"AWAY";
@@ -1068,17 +1068,13 @@ public final class MainActivity extends Activity {
             }
             if(view.pending>0)body.addView(label(view.pending+" pending edit(s)",14,orange,true));
             penaltyRow=new LinearLayout(this);penaltyRow.setOrientation(LinearLayout.HORIZONTAL);
-            homePenalty=new Button(this);awayPenalty=new Button(this);
-            for(Button side:new Button[]{homePenalty,awayPenalty}){
-                side.setClickable(false);side.setFocusable(false);side.setStateListAnimator(null);
-                side.setTextSize(21);side.setAllCaps(false);
+            homePenalty=new TextView(this);awayPenalty=new TextView(this);
+            for(TextView side:new TextView[]{homePenalty,awayPenalty}){
+                side.setTextSize(21);side.setTextColor(navy);side.setGravity(Gravity.CENTER);
+                side.setPadding(dp(2),dp(3),dp(2),dp(3));
             }
-            for(Button side:new Button[]{homePenalty,awayPenalty}){
-                side.setTextColor(navy);side.setBackground(bg(0xffe1e9ed,10));side.setGravity(Gravity.CENTER);
-            }
-            homePenalty.setMinHeight(dp(56));awayPenalty.setMinHeight(dp(56));
-            penaltyRow.addView(homePenalty,new LinearLayout.LayoutParams(0,-1,1));
-            LinearLayout.LayoutParams awayParams=new LinearLayout.LayoutParams(0,-1,1);awayParams.leftMargin=dp(6);
+            penaltyRow.addView(homePenalty,new LinearLayout.LayoutParams(0,-2,1));
+            LinearLayout.LayoutParams awayParams=new LinearLayout.LayoutParams(0,-2,1);awayParams.leftMargin=dp(6);
             penaltyRow.addView(awayPenalty,awayParams);top.addView(penaltyRow,-1,-2);
             penaltyClock=homePenalty;updatePenaltySides(m);
             Edit corner=m.activeCorner();
