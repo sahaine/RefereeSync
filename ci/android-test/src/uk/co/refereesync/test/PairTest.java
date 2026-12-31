@@ -140,6 +140,24 @@ public class PairTest extends Instrumentation {
   Bundle result=new Bundle();
   try{
    Context c=getTargetContext();sc=Class.forName("uk.co.refereesync.MatchService",true,c.getClassLoader());
+   // A clean-start check needs the service, not an Activity or permission UI.
+   // Binding directly avoids waiting on a previous guide/permission dialog.
+   if("reset".equals(args.getString("role"))){
+    CountDownLatch bound=new CountDownLatch(1);
+    ServiceConnection conn=new ServiceConnection(){
+     public void onServiceConnected(ComponentName n,IBinder b){
+      try{service=call(b,"service",new Class[]{});}catch(Exception e){status("bindError",e.getClass().getSimpleName());}
+      finally{bound.countDown();}
+     }
+     public void onServiceDisconnected(ComponentName n){}
+    };
+    Intent svc=new Intent().setClassName(c.getPackageName(),"uk.co.refereesync.MatchService");
+    if(!c.bindService(svc,conn,Context.BIND_AUTO_CREATE)||!bound.await(20,TimeUnit.SECONDS)||service==null)
+      throw new Exception("cold service bind failed");
+    waitMs=15000;waitFor("cold start empty",()->empty());
+    c.unbindService(conn);
+    result.putString("result","PASS reset");finish(Activity.RESULT_OK,result);return;
+   }
    Intent launch=new Intent().setClassName(c.getPackageName(),"uk.co.refereesync.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
    activity=startActivitySync(launch);
    Intent svc=new Intent().setClassName(c.getPackageName(),"uk.co.refereesync.MatchService").setAction("uk.co.refereesync.START");
