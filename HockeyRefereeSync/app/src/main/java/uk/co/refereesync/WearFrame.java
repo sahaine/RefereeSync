@@ -45,6 +45,12 @@ public final class WearFrame {
         return Math.min(periodEnd,elapsed+(running?Math.max(0,now-wall):0));
     }
     public long remaining(Penalty p,long now){return Math.max(0,p.end-elapsedAt(now));}
+    public long signedRemaining(Penalty p,long now){
+        long left=remaining(p,now);if(left>0)return left;
+        long finished=p.finishedWall>0?p.finishedWall:
+            running&&p.end>=elapsed&&p.end<=periodEnd?wall+(p.end-elapsed):0;
+        return finished>0?-Math.max(0,now-finished):-Math.max(0,elapsedAt(now)-p.end);
+    }
     public boolean visible(Penalty p,long now){
         if(remaining(p,now)>0)return true;
         long endWall=p.finishedWall>0?p.finishedWall:

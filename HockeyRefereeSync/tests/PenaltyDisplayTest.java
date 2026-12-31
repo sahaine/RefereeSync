@@ -14,6 +14,8 @@ public final class PenaltyDisplayTest {
   mono[0]=31000;
   check(PenaltyDisplay.visible(m,e,30000,1031000),"at expiry");
   check(PenaltyDisplay.visible(m,e,30000,1150999),"visible for two minutes");
+  check(PenaltyDisplay.signedRemaining(m,e,30000,1032000)==-1000,"one second over");
+  check(PenaltyDisplay.signedRemaining(m,e,30000,1150999)==-119999,"overrun until retention ends");
   check(!PenaltyDisplay.visible(m,e,30000,1151000),"removed at boundary");
   m.recordClock(2,31000,false,-1,1031000);
   m.running=false;m.baseMs=31000;

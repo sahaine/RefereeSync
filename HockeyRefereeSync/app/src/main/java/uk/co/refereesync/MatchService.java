@@ -7,7 +7,7 @@ import android.bluetooth.BluetoothDevice;
 import android.content.*;
 import android.os.*;
 import java.io.File;
-import java.util.UUID;
+import java.util.*;
 import java.util.function.*;
 import uk.co.refereesync.integration.MatchSnapshot;
 
@@ -171,8 +171,36 @@ public final class MatchService extends Service implements MatchTransport.Listen
             lastProjection=key;
         }catch(RuntimeException e){DiagLog.w("INTEGRATION","snapshot observer failed cause="+e.getClass().getSimpleName());}
     }
+    private TimerAlerts timerAlerts;
+    private void checkTimerAlerts(){
+        if(!getSharedPreferences("ui",MODE_PRIVATE).getBoolean("timerAlerts",true)){timerAlerts=null;return;}
+        MatchState m=session==null?null:session.state;
+        SharedPreferences store=getSharedPreferences("timer-alerts",MODE_PRIVATE);
+        if(timerAlerts==null)timerAlerts=new TimerAlerts(store.getString("match",""),
+            store.getStringSet("fired",Collections.emptySet()));
+        if(m==null){timerAlerts.observe("",Collections.emptyMap());return;}
+        Map<String,Long> left=new LinkedHashMap<>();Map<String,String> labels=new HashMap<>();
+        for(MatchState.Edit e:m.incidents().values()){
+            long duration=IncidentDetails.penaltyMs(e.target);
+            if(duration<=0)continue;
+            left.put(e.id,PenaltyDisplay.remaining(e.at,duration,m.elapsed()));
+            labels.put(e.id,(e.team.equals("A")?"Home":"Away")+" "+e.kind.toLowerCase(Locale.UK)+" penalty ended");
+        }
+        MatchState.Edit corner=m.activeCorner();
+        if(corner!=null&&CornerDetails.duration(corner.target)>0){
+            left.put(corner.id,CornerDetails.remaining(corner.target,System.currentTimeMillis()));
+            labels.put(corner.id,(corner.team.equals("A")?"Home":"Away")+" short timer ended");
+        }
+        List<String> ended=timerAlerts.observe(m.session,left);
+        if(!ended.isEmpty()){
+            store.edit().putString("match",timerAlerts.match()).putStringSet("fired",timerAlerts.fired()).commit();
+            StringJoiner text=new StringJoiner("; ");for(String id:ended)text.add(labels.get(id));
+            ui.post(()->timerWarning(text.toString(),74));
+        }
+    }
     private PeriodAlert periodAlert;
     private void checkPeriodAlert(){
+        if(!getSharedPreferences("ui",MODE_PRIVATE).getBoolean("timerAlerts",true))return;
         MatchState m=session==null?null:session.state;
         if(periodAlert==null)periodAlert=new PeriodAlert(getSharedPreferences("period-alert",MODE_PRIVATE).getString("fired",""));
         if(m==null){periodAlert.observe("",0,0,false);return;}
@@ -181,8 +209,8 @@ public final class MatchService extends Service implements MatchTransport.Listen
             int period=m.period();ui.post(()->periodWarning(period));
         }
     }
-    private void periodWarning(int period){
-        String text="2 minutes left in period "+period;
+    private void periodWarning(int period){timerWarning("2 minutes left in period "+period,73);}
+    private void timerWarning(String text,int notificationId){
         if(MainActivity.visible){
             android.widget.Toast.makeText(this,text,android.widget.Toast.LENGTH_LONG).show();
             try{
@@ -198,10 +226,10 @@ public final class MatchService extends Service implements MatchTransport.Listen
             if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                 !=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
             NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-            nm.createNotificationChannel(new NotificationChannel("period-alerts","Period alerts",NotificationManager.IMPORTANCE_DEFAULT));
+            nm.createNotificationChannel(new NotificationChannel("timer-alerts","Timer alerts",NotificationManager.IMPORTANCE_DEFAULT));
             PendingIntent open=PendingIntent.getActivity(this,3,new Intent(this,MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-            nm.notify(73,new Notification.Builder(this,"period-alerts").setSmallIcon(android.R.drawable.ic_dialog_info)
+            nm.notify(notificationId,new Notification.Builder(this,"timer-alerts").setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle("RefereeSync").setContentText(text).setContentIntent(open)
                 .setAutoCancel(true).setLocalOnly(true).build());
         }
@@ -380,6 +408,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
             if(session!=null&&fatal.isEmpty()){
                 if(outage!=null)outage.tick();
                 String old=session.notice;
+                checkTimerAlerts();
                 if(session.checkTimeouts()){
                     if(outage!=null)outage.reset();
                     if(active==nearby&&nearby!=null)nearby.recover();

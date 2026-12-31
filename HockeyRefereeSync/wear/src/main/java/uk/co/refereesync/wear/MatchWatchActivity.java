@@ -18,6 +18,8 @@ public final class MatchWatchActivity extends Activity implements DataClient.OnD
     private MatchFace face;
     private WearFrame frame;
     private PeriodAlert periodAlert;
+    private TimerAlerts timerAlerts;
+    private String alertText="";
     private boolean linked,started;
     private int ticks;
     private long alertUntil;
@@ -33,6 +35,7 @@ public final class MatchWatchActivity extends Activity implements DataClient.OnD
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         periodAlert=new PeriodAlert(WatchStore.periodAlert(this));
+        timerAlerts=WatchStore.timerAlerts(this);
         frame=WatchStore.frame(this);
         face=new MatchFace(this,this::chooseAction,this::chooseCardForSide);face.setOnLongClickListener(v->{menu();return true;});
         setContentView(face);update();
@@ -79,7 +82,7 @@ public final class MatchWatchActivity extends Activity implements DataClient.OnD
         long now=System.currentTimeMillis();
         if(frame!=null&&periodAlert.observe(frame.matchId.toString(),frame.period,
                 Math.max(0,frame.periodEnd-frame.elapsedAt(now)),frame.running)){
-            WatchStore.periodAlert(this,periodAlert.lastFired());alertUntil=now+5000;
+            WatchStore.periodAlert(this,periodAlert.lastFired());alertText="2 MIN LEFT";alertUntil=now+5000;
             try{
                 android.os.Vibrator v=(android.os.Vibrator)getSystemService(VIBRATOR_SERVICE);
                 if(v!=null&&v.hasVibrator())v.vibrate(android.os.VibrationEffect.createOneShot(350,
@@ -87,10 +90,24 @@ public final class MatchWatchActivity extends Activity implements DataClient.OnD
             }catch(RuntimeException ignored){}
         }else if(frame==null)periodAlert.observe("",0,0,false);
         WearOutbox q=WatchStore.queue(this);
+        WearFrame projected=q.project(frame,now);
+        if(projected!=null){
+            Map<String,Long> left=new HashMap<>();
+            for(WearFrame.Penalty p:projected.penalties)
+                left.put(p.side+":"+p.kind+":"+p.end,projected.remaining(p,now));
+            if(!timerAlerts.observe(projected.matchId.toString(),left).isEmpty()){
+                WatchStore.saveTimerAlerts(this,timerAlerts);alertText="PENALTY ENDED";alertUntil=now+5000;
+                try{
+                    android.os.Vibrator v=(android.os.Vibrator)getSystemService(VIBRATOR_SERVICE);
+                    if(v!=null&&v.hasVibrator())v.vibrate(android.os.VibrationEffect.createOneShot(350,
+                        android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+                }catch(RuntimeException ignored){}
+            }
+        }else timerAlerts.observe("",Collections.emptyMap());
         int review=0;for(WearOutbox.Entry e:q.entries)if(e.status==WearOutbox.REVIEW)review++;
-        String message=now<alertUntil?"2 MIN LEFT":review>0?"REVIEW · "+review:
+        String message=now<alertUntil?alertText:review>0?"REVIEW · "+review:
             !q.entries.isEmpty()?"QUEUED · "+q.entries.size():!live()&&frame!=null?"OFFLINE · EST.":notice;
-        face.setFrame(q.project(frame,now),live(),message);
+        face.setFrame(projected,live(),message);
     }
     private void chooseAction(){
         if(frame==null){
@@ -150,7 +167,11 @@ public final class MatchWatchActivity extends Activity implements DataClient.OnD
             text.append(side==0?"HOME\n":"AWAY\n");boolean any=false;
             for(WearFrame.Penalty p:shown.penalties)if(p.side==side&&shown.visible(p,now)){
                 any=true;text.append(p.kind==1?"Green":p.kind==2?"Yellow":"Red")
-                    .append(" · ").append(MatchFace.time(shown.remaining(p,now))).append("\n");
+                    .append(" · ");
+                long left=shown.signedRemaining(p,now);
+                if(left<=0)text.append("-").append(MatchFace.time(-left));
+                else text.append(MatchFace.time(left));
+                text.append("\n");
             }
             if(!any)text.append("None\n");text.append("\n");
         }

@@ -34,6 +34,13 @@ public final class PenaltyDisplay {
         if(running&&lastAt<=end)finished=lastWall+end-lastAt;
         return finished;
     }
+    /** Positive while counting down; negative real-time overrun after expiry. */
+    public static long signedRemaining(MatchState state,MatchState.Edit event,long duration,long wallNow){
+        long left=remaining(event.at,duration,state.elapsed());
+        if(left>0)return left;
+        long finished=finishedWall(state,event.at+duration);
+        return finished>0?-Math.max(0,wallNow-finished):-Math.max(0,state.elapsed()-event.at-duration);
+    }
     public static boolean visible(MatchState state,MatchState.Edit event,long duration,long wallNow){
         if(duration<=0)return false;
         long elapsed=state.elapsed(),end=event.at+duration;

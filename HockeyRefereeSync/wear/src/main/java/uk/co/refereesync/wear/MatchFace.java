@@ -92,7 +92,7 @@ final class MatchFace extends View {
         if(next==null||left==0){
             int cx=(int)(next==null?x:x-24);
             cardIcon.setBounds(cx-12,210,cx+12,234);cardIcon.draw(c);
-            if(next!=null)text(c,"00:00",x+15,229,13,MUTED,true);
+            if(next!=null)text(c,"-"+time(-frame.signedRemaining(next,now)),x+15,229,12,MUTED,true);
         }else text(c,time(left),x+2,230,21,col,true);
     }
     @Override protected void onDraw(Canvas c){

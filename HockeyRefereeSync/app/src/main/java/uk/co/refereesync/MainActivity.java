@@ -690,13 +690,14 @@ public final class MainActivity extends Activity {
             if(!e.team.equals(team)||!Arrays.asList("GREEN","YELLOW","RED").contains(e.kind))continue;
             long duration=IncidentDetails.penaltyMs(e.target);
             if(duration<=0)continue;
-            long left=PenaltyDisplay.remaining(e.at,duration,elapsed);
+            long left=PenaltyDisplay.signedRemaining(m,e,duration,System.currentTimeMillis());
             if(PenaltyDisplay.visible(m,e,duration,System.currentTimeMillis())){
                 if(b.length()>0)b.append("\n");
                 int start=b.length();
                 b.append(MatchState.teamMark(e.team)).append(IncidentDetails.display(e.kind,e.target))
-                    .append(" · ").append(format((left+999)/1000*1000));
-                if(left==0)b.append(" · Ended");
+                    .append(" · ");
+                if(left<=0)b.append("-").append(format((-left)/1000*1000));
+                else b.append(format((left+999)/1000*1000));
                 // Darker shades of the card colours remain legible on the light background.
                 int color=e.kind.equals("GREEN")?0xff18733b:e.kind.equals("YELLOW")?0xff856000:0xffb32232;
                 b.setSpan(new android.text.style.ForegroundColorSpan(color),start,b.length(),
@@ -1151,6 +1152,13 @@ public final class MainActivity extends Activity {
             optionSwitch("Require double tap","requireDoubleTap",true);
             optionSwitch("Show Subs","showSubs",false);
             optionSwitch("Show Short Corners","showShortCorners",true);
+            optionSwitch("Timer alerts","timerAlerts",true);
+            if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+                button("Enable system notifications",()->{
+                    Intent settings=new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName());
+                    try{startActivity(settings);}catch(RuntimeException e){alert("Open app settings to enable notifications.");}
+                },true);
             optionSwitch("Action notifications","actionNotifications",false);
             button("Close screen (keep match running)",()->confirm("Close screen?",
                 "The match service will keep running. Return from the app notification.",

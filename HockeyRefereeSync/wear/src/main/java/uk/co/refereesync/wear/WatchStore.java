@@ -45,6 +45,13 @@ final class WatchStore {
     static synchronized void discard(Context c,java.util.UUID id){
         WearOutbox q=queue(c);q.discard(id);save(c,q);
     }
+    static TimerAlerts timerAlerts(Context c){
+        return new TimerAlerts(prefs(c).getString("timerMatch",""),
+            prefs(c).getStringSet("timerFired",java.util.Collections.emptySet()));
+    }
+    static void saveTimerAlerts(Context c,TimerAlerts alerts){
+        prefs(c).edit().putString("timerMatch",alerts.match()).putStringSet("timerFired",alerts.fired()).apply();
+    }
     static String periodAlert(Context c){return prefs(c).getString("periodAlert","");}
     static void periodAlert(Context c,String value){prefs(c).edit().putString("periodAlert",value).apply();}
     static SharedPreferences preferences(Context c){return prefs(c);}
