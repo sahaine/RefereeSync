@@ -23,7 +23,7 @@ public final class MainActivity extends Activity {
     private MatchService service;
     private MatchService.ViewState view;
     private LinearLayout body;
-    private TextView scoreLine,clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,localTime,healthLine,linkLine;
+    private TextView scoreLine,clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,healthLine,linkLine;
     private String renderedKey="";
     private final LinkedHashMap<String,String[]> pendingPrompts=new LinkedHashMap<>();
     private AlertDialog scorerDialog;
@@ -543,9 +543,8 @@ public final class MainActivity extends Activity {
         if(cornerClock!=null&&corner!=null){
             long left=CornerDetails.remaining(corner.target,System.currentTimeMillis());
             setText(cornerClock,"Short corner · "+(corner.team.equals("A")?"Home":"Away")+" · "+
-                (CornerDetails.duration(corner.target)==0?"Re-award":left>0?"Preparation "+format((left+999)/1000*1000):"Preparation time elapsed"));
+                (CornerDetails.duration(corner.target)==0?"Re-award":left>0?format((left+999)/1000*1000):"Time elapsed"));
         }
-        setText(localTime,"Current local time "+new java.text.SimpleDateFormat("HH:mm:ss",Locale.UK).format(new Date()));
         updateHealthLine();
     }
     private String penaltyText(MatchState m){
@@ -716,7 +715,7 @@ public final class MainActivity extends Activity {
             body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(18),dp(16),dp(28));
             scroll.addView(body);setContentView(scroll);
         }else body.removeAllViews();
-        scoreLine=clock=periodClock=penaltyClock=totalClock=breakClock=cornerClock=localTime=healthLine=linkLine=null;
+        scoreLine=clock=periodClock=penaltyClock=totalClock=breakClock=cornerClock=healthLine=linkLine=null;
         LinearLayout heading=new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         ImageView mark=new ImageView(this);
@@ -726,7 +725,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 5.4",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 5.5",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -788,7 +787,7 @@ public final class MainActivity extends Activity {
             body.addView(scoreboard);
             totalClock=label("",13,muted,false);body.addView(totalClock);
             if(m.canAdvance()){breakClock=label("",30,orange,true);body.addView(breakClock);}
-            penaltyClock=label(penaltyText(m),14,muted,false);body.addView(penaltyClock);
+            penaltyClock=label(penaltyText(m),21,muted,false);body.addView(penaltyClock);
             Edit corner=m.activeCorner();
             if(corner!=null&&!corner.target.isEmpty()){
                 cornerClock=label("",22,orange,true);body.addView(cornerClock);
@@ -814,7 +813,6 @@ public final class MainActivity extends Activity {
             teamButtons("Sub",this::substitution,enabled);
             endMatchButton();
             gap(8);body.addView(label("Match log",18,navy,true));
-            localTime=label("",14,muted,false);body.addView(localTime);
             timelineRow("Clock Time","Match Time","Period Time","Action",true);
             if(m.clockEventsDropped>0)body.addView(label(m.clockEventsDropped+" older clock entries omitted",12,muted,false));
             List<MatchLogExport.Entry> entries=MatchLogExport.timeline(m);
