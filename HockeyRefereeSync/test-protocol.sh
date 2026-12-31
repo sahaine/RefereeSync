@@ -35,3 +35,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/p
 java -cp build/protocol-test uk.co.refereesync.AutoPairTest build/protocol-test/tls-test.p12
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/TransportPolicy.java" "$SRC/SecureFrames.java" "$SRC/LinkHandshake.java" tests/NearbyProtocolTest.java
 java -cp build/protocol-test uk.co.refereesync.NearbyProtocolTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/FieldRun.java" tests/FieldRunTest.java
+java -cp build/protocol-test uk.co.refereesync.FieldRunTest

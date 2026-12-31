@@ -60,3 +60,21 @@ discoverable and in range. Physical radio behaviour and venue network
 isolation still need field testing. The custom prototype cryptographic
 protocol needs an independent security review before production. Legacy
 manual paths remain under Advanced connection options for diagnostics.
+
+## 1.7 physical test guide
+
+On each phone open **Diagnostics → Run tests: physical guide**. Use a
+throwaway match. Close the guide to operate the match or Android Quick
+Settings, then reopen it to continue. The guide records observed local state
+and only enables confirmation when its evidence is present. Mark a step
+**Not verified** if it cannot be demonstrated. Compare the two phones' scores
+and edit ownership yourself before confirming. The guide does not toggle
+radios or certify physical conditions.
+
+**Share physical test report** prepares a text attachment containing the
+local step results, timestamped state changes and a bounded, redacted excerpt
+of protocol/nearby diagnostics since the test began. Android's share sheet
+lets the operator choose the destination; **Copy physical test report** can
+be pasted into a conversation instead. No report is uploaded automatically.
+Export one report from each phone. Restarting the guide replaces its local
+report after confirmation.

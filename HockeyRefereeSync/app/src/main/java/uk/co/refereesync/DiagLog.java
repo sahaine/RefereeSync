@@ -28,7 +28,7 @@ public final class DiagLog {
         android.content.SharedPreferences p=c.getSharedPreferences("diagnostic-id",Context.MODE_PRIVATE);
         device=p.getString("id","");
         if(device.isEmpty()){device=UUID.randomUUID().toString().substring(0,8);p.edit().putString("id",device).commit();}
-        i("APP","start version=1.4-integration sdk="+Build.VERSION.SDK_INT+" model="+safe(Build.MANUFACTURER)+"-"+safe(Build.MODEL));
+        i("APP","start version=1.7-field-tests sdk="+Build.VERSION.SDK_INT+" model="+safe(Build.MANUFACTURER)+"-"+safe(Build.MODEL));
     }
     private static String safe(String s){return s==null?"-":s.replaceAll("[^A-Za-z0-9_.-]","_").substring(0,Math.min(64,s.length()));}
     private static File file(int n){return new File(dir,"trace-"+n+".log");}
@@ -67,7 +67,7 @@ public final class DiagLog {
         flush();return snapshotNow();
     }
     private static synchronized String snapshotNow(){
-        StringBuilder b=new StringBuilder("# Referee Sync Lab 1.4-integration diagnostics\n# Device "+device+
+        StringBuilder b=new StringBuilder("# Referee Sync Lab 1.7-field-tests diagnostics\n# Device "+device+
             " | Android API "+Build.VERSION.SDK_INT+" | "+safe(Build.MANUFACTURER)+" "+safe(Build.MODEL)+
             "\n# UTC timestamps; monoMs is per process, not comparable between phones.\n");
         b.append("# Dropped log entries: ").append(dropped.get()).append('\n');
@@ -95,6 +95,34 @@ public final class DiagLog {
     private static synchronized void clearNow(){
         if(dir==null)return;for(int n=0;n<FILES;n++)file(n).delete();
         i("LOG","cleared by user");
+    }
+    /** A bounded diagnostic excerpt for an explicitly shared field report.
+     * Only protocol/nearby events are included, not raw transport exceptions. */
+    public static String fieldExcerpt(String report){
+        ArrayDeque<String> lines=new ArrayDeque<>();
+        String marker="Started UTC: ";int at=report.indexOf(marker);
+        if(at<0)return "\n# No field-test start time; protocol logs omitted.\n";
+        String since=report.substring(at+marker.length(),at+marker.length()+24);
+        for(String line:snapshot().split("\n")){
+            if(line.length()<24||line.substring(0,24).compareTo(since)<0)continue;
+            if(!(line.contains(" SESSION ")||line.contains(" NEARBY ")))continue;
+            line=line.replaceAll("dev=[a-z0-9]+ run=[a-z0-9]+","device/run redacted")
+                .replaceAll("(?i)\\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\\b","[redacted]")
+                .replaceAll("\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b","[redacted]")
+                .replaceAll("(?i)\\b[0-9a-f]{12,}\\b","[redacted]")
+                .replaceAll("(?i)id=[a-z0-9-]+","id=[redacted]");
+            lines.addLast(line);if(lines.size()>150)lines.removeFirst();
+        }
+        StringBuilder b=new StringBuilder("\n# Recent protocol and nearby events (redacted)\n");
+        for(String l:lines)b.append(l).append('\n');return b.toString();
+    }
+    public static File exportText(Context c,String content)throws IOException{
+        File outDir=new File(c.getCacheDir(),"log-exports");
+        if(!outDir.exists()&&!outDir.mkdirs())throw new IOException("Cannot create export");
+        File[] old=outDir.listFiles();if(old!=null)for(File f:old)if(System.currentTimeMillis()-f.lastModified()>86400000L)f.delete();
+        File f=new File(outDir,"referee-sync-"+UUID.randomUUID()+".txt");
+        try(FileOutputStream out=new FileOutputStream(f)){out.write(content.getBytes(StandardCharsets.UTF_8));}
+        return f;
     }
     public static File exportFile(Context c)throws IOException{
         File outDir=new File(c.getCacheDir(),"log-exports");if(!outDir.exists()&&!outDir.mkdirs())throw new IOException("Cannot create export");

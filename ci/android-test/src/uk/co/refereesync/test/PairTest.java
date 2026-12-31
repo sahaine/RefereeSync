@@ -194,7 +194,13 @@ public class PairTest extends Instrumentation {
     if(nearHost){click("GOAL · Home");waitFor("guest score",()->score("B")==1);}
     else{waitFor("host score",()->score("A")==1);click("GOAL · Away");waitFor("guest score",()->score("B")==1&&pending()==0);}
     waitFor("both scores",()->score("A")==1&&score("B")==1);
-    Thread.sleep(2000);result.putString("result","PASS "+role);finish(Activity.RESULT_OK,result);return;
+    click("Run tests: physical guide");
+    waitFor("physical guide started",()->(Integer)engine(s->get(get(s,"fieldRun"),"step"))==0);
+    Object pass=engine(s->{Object sample=call(s,"fieldSample",new Class[]{});
+      return call(get(s,"fieldRun"),"canPass",new Class[]{sample.getClass()},sample);});
+    if(!Boolean.TRUE.equals(pass))throw new Exception("Field guide did not observe linked state");
+    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+    Thread.sleep(1000);result.putString("result","PASS "+role);finish(Activity.RESULT_OK,result);return;
    }
    boolean autoHost="autohost".equals(role),autoGuest="autoguest".equals(role);
    if(autoHost||autoGuest){

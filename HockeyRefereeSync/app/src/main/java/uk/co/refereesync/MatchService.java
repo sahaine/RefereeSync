@@ -25,6 +25,8 @@ public final class MatchService extends Service implements MatchTransport.Listen
     private final java.util.concurrent.atomic.AtomicBoolean posted=new java.util.concurrent.atomic.AtomicBoolean();
     Session session;BluetoothLink bluetooth;WifiLink wifi;NearbyLink nearby;MatchTransport active;
     private Outage outage;private JournalStore journal;private SharedPreferences prefs;
+    private final FieldRun fieldRun=new FieldRun();
+    private SharedPreferences fieldPrefs;
     private String fatal="",lastHealth="",lastCode="";
     private boolean foreground=false;
     private int retryToken=0;
@@ -80,6 +82,37 @@ public final class MatchService extends Service implements MatchTransport.Listen
             foreground=true;
         }
         return START_NOT_STICKY;
+    }
+    private FieldRun.Sample fieldSample(){
+        MatchState m=session==null?null:session.state;
+        boolean linked=session!=null&&session.connected,ready=session!=null&&session.ready;
+        String route=nearby!=null&&active==nearby?nearby.route():"None";
+        int routeId="Local network".equals(route)?1:"Nearby radio".equals(route)?2:0;
+        return new FieldRun.Sample(linked,ready,session!=null&&session.canEdit(),session!=null&&session.host,
+            m==null?-1:m.score("A"),m==null?-1:m.score("B"),m==null?-1:m.revision,
+            session==null?0:session.pendingCount(),routeId,session==null?-1:session.peerConfirmedRevision());
+    }
+    private void saveField(){if(fieldPrefs!=null)fieldPrefs.edit().putString("state",fieldRun.encode()).apply();}
+    public void fieldView(boolean start,boolean restart,Consumer<FieldRun.View> result){
+        engine.post(()->{
+            FieldRun.Sample sample=fieldSample();
+            if(start&&(fieldRun.step<0||restart)){fieldRun.start(sample,System.currentTimeMillis());saveField();}
+            FieldRun.View v=new FieldRun.View(fieldRun,sample);ui.post(()->result.accept(v));
+        });
+    }
+    public void fieldAdvance(boolean skip,Consumer<FieldRun.View> result){
+        engine.post(()->{
+            FieldRun.Sample sample=fieldSample();
+            fieldRun.sample(sample,System.currentTimeMillis(),SystemClock.elapsedRealtime());
+            if(fieldRun.advance(sample,skip,System.currentTimeMillis()))saveField();
+            FieldRun.View v=new FieldRun.View(fieldRun,sample);ui.post(()->result.accept(v));
+        });
+    }
+    public void fieldReport(Consumer<String> result){
+        engine.post(()->{
+            String report=fieldRun.report(fieldSample());
+            ui.post(()->result.accept(report));
+        });
     }
     public void metrics(Consumer<String> result){
         engine.post(()->{
@@ -161,6 +194,8 @@ public final class MatchService extends Service implements MatchTransport.Listen
     }
     private void initialize(){
         DiagLog.init(this);prefs=getSharedPreferences("match",MODE_PRIVATE);
+        fieldPrefs=getSharedPreferences("field-test",MODE_PRIVATE);
+        fieldRun.restore(fieldPrefs.getString("state",""));
         // Lab prototype: a newly created service starts a fresh match.
         // An already-running foreground service keeps its active match.
         clearPrototypeMatch();
@@ -208,6 +243,8 @@ public final class MatchService extends Service implements MatchTransport.Listen
                     if(active==nearby&&nearby!=null)nearby.recover();
                     else {if(active!=null)active.stop();closed("Connection timed out");}
                 }
+                if(fieldRun.active()&&fieldRun.sample(fieldSample(),System.currentTimeMillis(),SystemClock.elapsedRealtime()))saveField();
+                // Persist the offline duration evidence even if the state is otherwise unchanged.
                 String code=wifi==null?"":wifi.pairingCode();
                 if(!old.equals(session.notice)||!session.syncHealth().equals(lastHealth)||!code.equals(lastCode))publish();
             }

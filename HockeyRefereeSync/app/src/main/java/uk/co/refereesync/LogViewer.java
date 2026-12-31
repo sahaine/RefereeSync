@@ -104,6 +104,35 @@ public final class LogViewer {
             DiagLog.i("LOG","save completed");toast(a,"Diagnostics saved.");
         }catch(Exception e){DiagLog.e("LOG","save failed cause="+e.getClass().getSimpleName());toast(a,"Could not save diagnostics.");}
     }
+    /** Prepare the report automatically, then let Android's chooser deliver it
+     * only to the app the operator selects. No background upload. */
+    public static void fieldReport(Activity a,String report,boolean copy){
+        new Thread(()->{
+            try{
+                String content=report+"\nAndroid API: "+android.os.Build.VERSION.SDK_INT+
+                    "\nDevice model: "+android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL+"\n"+DiagLog.fieldExcerpt(report);
+                File f=copy?null:DiagLog.exportText(a,content);
+                a.runOnUiThread(()->{
+                    if(a.isFinishing()||a.isDestroyed())return;
+                    try{
+                        if(copy){
+                            android.content.ClipboardManager cm=(android.content.ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);
+                            String text=content.length()>45000?content.substring(0,45000):content;
+                            cm.setPrimaryClip(ClipData.newPlainText("RefereeSync field test report",text));
+                            toast(a,"Report copied. Paste it into your chat.");
+                        }else{
+                            android.net.Uri uri=LogProvider.uri(f);
+                            Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain")
+                              .putExtra(Intent.EXTRA_SUBJECT,"RefereeSync physical test report")
+                              .putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            send.setClipData(ClipData.newUri(a.getContentResolver(),"RefereeSync test report",uri));
+                            a.startActivity(Intent.createChooser(send,"Share test report"));
+                        }
+                    }catch(RuntimeException e){toast(a,"Could not share the report.");}
+                });
+            }catch(Exception e){a.runOnUiThread(()->toast(a,"Could not prepare the report."));}
+        },"field-report").start();
+    }
     public static void clear(Activity a){
         new AlertDialog.Builder(a).setTitle("Clear diagnostics?")
             .setMessage("This removes the local diagnostic history, not the match.")

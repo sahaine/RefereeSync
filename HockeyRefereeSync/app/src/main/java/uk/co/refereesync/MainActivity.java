@@ -74,6 +74,7 @@ public final class MainActivity extends Activity {
     @Override protected void onStop(){
         if(service!=null)service.observe(null);
         if(pairingDialog!=null){pairingDialog.dismiss();pairingDialog=null;}shownConfirmation="";
+        if(fieldDialog!=null){fieldDialog.dismiss();fieldDialog=null;}if(fieldPoll!=null)ui.removeCallbacks(fieldPoll);
         unbindService(binding);service=null;ui.removeCallbacks(tick);super.onStop();
     }
     private void run(Consumer<MatchService> action,boolean start){
@@ -279,6 +280,62 @@ public final class MainActivity extends Activity {
         if(wifi) {if(fresh&&view!=null&&view.state!=null)confirm("Start a new match?","This replaces the local match.",r);else r.run();}
         else bluetooth(()->{if(fresh&&view!=null&&view.state!=null)confirm("Start a new match?","This replaces the local match.",r);else r.run();});
     }
+    private AlertDialog fieldDialog;
+    private Runnable fieldPoll;
+    private void fieldReport(boolean copy){
+        if(service==null){alert("Match service is not ready.");return;}
+        service.fieldReport(report->LogViewer.fieldReport(this,report,copy));
+    }
+    private void openField(boolean restart){
+        run(s->s.fieldView(true,restart,this::showField),true);
+    }
+    private String fieldText(FieldRun.View v){
+        String progress=v.step>=FieldRun.TITLES.length?"Complete":
+            "Step "+(v.step+1)+" of "+FieldRun.TITLES.length;
+        return progress+" · "+v.title+"\n\n"+v.instructions+"\n\n"+v.status+
+            (v.step>=0&&v.step<FieldRun.TITLES.length?
+                "\n"+(v.pass?"Evidence observed. Confirm only after checking both phones.":
+                "Waiting for evidence. Close this guide to operate the match or Quick Settings, then reopen it."):"");
+    }
+    private void showField(FieldRun.View first){
+        if(isFinishing()||isDestroyed())return;
+        if(fieldDialog!=null&&fieldDialog.isShowing())fieldDialog.dismiss();
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Physical test guide")
+            .setMessage(fieldText(first)).setPositiveButton("Confirm & next",null)
+            .setNegativeButton("Close",null).setNeutralButton("Skip",null).create();
+        fieldDialog=d;
+        Consumer<FieldRun.View> update=v->{
+            if(fieldDialog!=d||!d.isShowing())return;
+            d.setMessage(fieldText(v));
+            boolean done=v.step>=FieldRun.TITLES.length;
+            Button next=d.getButton(AlertDialog.BUTTON_POSITIVE),other=d.getButton(AlertDialog.BUTTON_NEUTRAL);
+            next.setText(done?"Share report":"Confirm & next");next.setEnabled(done||v.pass);
+            next.setOnClickListener(w->{
+                if(done){fieldReport(false);return;}
+                if(service!=null)service.fieldAdvance(false,x->{if(fieldDialog==d&&d.isShowing())showFieldUpdate(d,x);});
+            });
+            other.setText(done?"Restart":"Not verified");
+            other.setOnClickListener(w->{
+                if(done){d.dismiss();confirm("Restart physical tests?","This replaces the previous test report.",()->openField(true));}
+                else if(service!=null)service.fieldAdvance(true,x->{if(fieldDialog==d&&d.isShowing())showFieldUpdate(d,x);});
+            });
+        };
+        fieldUpdate=update;
+        d.setOnShowListener(x->{update.accept(first);if(fieldPoll!=null)ui.removeCallbacks(fieldPoll);
+            fieldPoll=new Runnable(){public void run(){
+                if(fieldDialog!=d||!d.isShowing())return;
+                if(service!=null)service.fieldView(false,false,update);
+                ui.postDelayed(this,1000);
+            }};ui.postDelayed(fieldPoll,1000);
+        });
+        d.setOnDismissListener(x->{if(fieldPoll!=null)ui.removeCallbacks(fieldPoll);
+            if(fieldDialog==d){fieldDialog=null;fieldUpdate=null;}});
+        d.show();
+    }
+    private Consumer<FieldRun.View> fieldUpdate;
+    private void showFieldUpdate(AlertDialog d,FieldRun.View v){
+        if(fieldDialog==d&&fieldUpdate!=null)fieldUpdate.accept(v);
+    }
     private void scenarios(){
         if(testsRunning)return;testsRunning=true;render();
         new Thread(()->{
@@ -314,7 +371,7 @@ public final class MainActivity extends Activity {
         int old=scroll==null?0:scroll.getScrollY();scroll=new ScrollView(this);scroll.setBackgroundColor(0xfff1f4f6);
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(18),dp(16),dp(28));
         scroll.addView(body);setContentView(scroll);
-        body.addView(label("REFEREE SYNC LAB · 1.6 automatic linking",13,orange,true));body.addView(label("Hockey match",28,navy,true));
+        body.addView(label("REFEREE SYNC LAB · 1.7 physical test guide",13,orange,true));body.addView(label("Hockey match",28,navy,true));
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
         body.addView(label((view.connected?"● Linked":"○ Not linked") + (advanced?" · "+view.transport+" · "+view.notice:""),14,muted,false));
         if(view.usingNearby&&!view.connected)body.addView(label(view.notice,14,muted,false));
@@ -386,6 +443,9 @@ public final class MainActivity extends Activity {
         button("Work independently (new local copy)",()->confirm("Work independently?","This creates a separate match; changes will not merge automatically.",()->run(MatchService::independent,false)),m!=null);
         gap(10);body.addView(label("Diagnostics",19,navy,true));
         button("Transfer metrics",()->{if(service!=null)service.metrics(this::alert);},true);
+        button("Run tests: physical guide",()->openField(false),true);
+        button("Share physical test report",()->fieldReport(false),true);
+        button("Copy physical test report",()->fieldReport(true),true);
         button("Run automated scenarios",this::scenarios,!testsRunning);
         button("Open live diagnostics",()->LogViewer.show(this),true);
         button("Clear diagnostic history",()->LogViewer.clear(this),true);
