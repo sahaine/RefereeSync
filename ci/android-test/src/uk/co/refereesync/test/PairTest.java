@@ -63,6 +63,14 @@ public class PairTest extends Instrumentation {
    if(hasDescription(((ViewGroup)v).getChildAt(i),value))return true;
   return false;
  }
+ void noStartControls()throws Exception{
+  AtomicBoolean clear=new AtomicBoolean();
+  runOnMainSync(()->{
+   View root=activity.getWindow().getDecorView();
+   clear.set(button(root,"Start match")==null&&button(root,"Find nearby matches")==null);
+  });
+  if(!clear.get())throw new Exception("Match creation controls visible during active match");
+ }
  void badge(String description)throws Exception{
   AtomicBoolean found=new AtomicBoolean();
   for(int i=0;i<40&&!found.get();i++){
@@ -340,7 +348,7 @@ public class PairTest extends Instrumentation {
     Consumer<Object> observer=projection::set;
     sc.getMethod("observeAuthoritative",Consumer.class).invoke(service,observer);
     waitFor("host ready",()->ready());badge("Wi-Fi active match connection");
-    badge("Master, holds incident edit control");status("stage","host ready");
+    badge("Master, holds incident edit control");noStartControls();status("stage","host ready");
     click("Start / pause clock");waitFor("clock started",()->running());
     click("GOAL · Home");waitFor("guest goal",()->score("B")==1);
     waitFor("yellow card",()->cards("YELLOW","B")==1);
@@ -364,7 +372,7 @@ public class PairTest extends Instrumentation {
     String badPin=code.substring(0,32)+(code.charAt(32)=='0'?"1":"0")+code.substring(33);
     join(ip,badPin);waitFor("wrong pin rejected",()->failures()>=2);
     join(ip,code);waitFor("guest ready",()->ready());badge("Wi-Fi active match connection");
-    badge("Slave, does not hold incident edit control");status("stage","guest ready; bad credentials rejected");
+    badge("Slave, does not hold incident edit control");noStartControls();status("stage","guest ready; bad credentials rejected");
     waitFor("host clock started",()->running());
     waitFor("host goal",()->score("A")==1);
     click("GOAL · Away");waitFor("guest goal",()->score("B")==1);

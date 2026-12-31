@@ -410,28 +410,27 @@ public final class MainActivity extends Activity {
             ArrayList<Edit> list=new ArrayList<>(m.incidents().values());Collections.reverse(list);
             for(Edit e:list)body.addView(label(format(e.at)+" · "+e.team+" · "+e.kind,14,navy,false));
         }
-        gap(12);body.addView(label("Link operators",19,navy,true));
-        if(!view.host){
-            button("Find nearby matches",()->prepareNearby(false,()->run(MatchService::findNearby,true)),true);
-            for(NearbyLink.Candidate peer:view.nearbyPeers){
-                button("Link to "+peer.label,()->{
-                    if(view!=null&&view.state!=null)confirm("Link to this match?","This replaces the local match.",
-                        ()->run(s->s.selectNearby(peer.key),true));
-                    else run(s->s.selectNearby(peer.key),true);
-                },true);
+        gap(12);body.addView(label(view.state==null?"Link operators":"Match connection",19,navy,true));
+        if(view.state==null){
+            if(!view.host){
+                button("Find nearby matches",()->prepareNearby(false,()->run(MatchService::findNearby,true)),true);
+                for(NearbyLink.Candidate peer:view.nearbyPeers){
+                    button("Link to "+peer.label,()->run(s->s.selectNearby(peer.key),true),true);
+                }
             }
+            button("Start match",()->prepareNearby(true,()->run(MatchService::startNearbyHost,true)),true);
+            body.addView(label("Compare the linking code on both phones, then accept on both.",13,muted,false));
+        }else{
+            button("End on this phone",()->confirm("End local match?",
+                "This disconnects this phone and clears its local match and any pending edits. The other phone keeps its copy.",
+                ()->run(MatchService::newJoin,false)),true);
         }
-        button("Start match",()->{
-            Runnable start=()->prepareNearby(true,()->run(MatchService::startNearbyHost,true));
-            if(view!=null&&view.state!=null)confirm("Start a new match?","This replaces the local match.",start);
-            else start.run();
-        },true);
-        body.addView(label("Compare the linking code on both phones, then accept on both.",13,muted,false));
-        if(view.host)button("Switch to join another match",this::switchToJoin,true);
         gap(12);button(advanced?"Hide advanced connection options":"Advanced connection options",()->{advanced=!advanced;render();},true);
         if(advanced){
+        if(view.state==null){
         button("Start new host match (Bluetooth)",()->host(false,true),true);
         button("Start new host match (Wi-Fi)",()->host(true,true),true);
+        }
         if(view.host){
             button("Listen / reconnect (Bluetooth)",()->host(false,false),true);
             button("Listen / reconnect (Wi-Fi)",()->host(true,false),true);
@@ -446,10 +445,10 @@ public final class MainActivity extends Activity {
         button("Android Bluetooth settings",()->startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)),true);
         }
         button("Disconnect transport",()->run(MatchService::end,false),view.connected||view.reconnecting);
-        button("Simulate connection drop",()->new AlertDialog.Builder(this).setTitle("Drop duration")
-          .setItems(new String[]{"5 seconds","15 seconds","30 seconds"},(d,i)->run(s->s.simulate(new int[]{5,15,30}[i]),false)).show(),view.connected&&view.ready);
         button("Work independently (new local copy)",()->confirm("Work independently?","This creates a separate match; changes will not merge automatically.",()->run(MatchService::independent,false)),m!=null);
         gap(10);body.addView(label("Diagnostics",19,navy,true));
+        button("Simulate connection drop",()->new AlertDialog.Builder(this).setTitle("Drop duration")
+          .setItems(new String[]{"5 seconds","15 seconds","30 seconds"},(d,i)->run(s->s.simulate(new int[]{5,15,30}[i]),false)).show(),view.connected&&view.ready);
         button("Transfer metrics",()->{if(service!=null)service.metrics(this::alert);},true);
         button("Run tests: physical guide",()->openField(false),true);
         button("Share physical test report",()->fieldReport(false),true);
