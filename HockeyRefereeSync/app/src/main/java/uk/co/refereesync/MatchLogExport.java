@@ -50,6 +50,8 @@ public final class MatchLogExport {
             text+=IncidentDetails.display(e.kind,e.target);
             long duration=IncidentDetails.penaltyMs(e.target);
             if(duration>0)text+=" · penalty "+time(duration);
+            int reason=IncidentDetails.reason(e.target);
+            if(reason>0)text+=" · "+IncidentDetails.reasonLabel(reason);
         }
         return text;
     }

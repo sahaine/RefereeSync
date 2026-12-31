@@ -316,6 +316,9 @@ public class PairTest extends Instrumentation {
      if(timed&&duration==null)throw new Exception("Timed card duration missing");
      if(!timed&&duration!=null)throw new Exception("Unexpected red-card duration");
      if(timed)((EditText)duration).setText("180");
+     Spinner reason=(Spinner)dialog.getWindow().getDecorView().findViewWithTag("card-reason");
+     if(reason==null)throw new Exception("Card reason missing");
+     reason.setSelection(2);
      dialog.getButton(-1).performClick();
     }
    }catch(Exception e){throw new RuntimeException(e);}

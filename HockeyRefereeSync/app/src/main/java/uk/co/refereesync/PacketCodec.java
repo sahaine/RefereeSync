@@ -17,8 +17,8 @@ public final class PacketCodec {
         "RELEASED","EDIT","CANCEL","ERROR","PING","PONG","SIM_BEGIN","SIM_RESUME","SIM_ACK","DELTA","RESYNC","GRANT","PATCH","TIME","ACK","CLOCK_SET","CLOCK_REPLY","END_SHARE","END_REPLY"};
     private static final String[] KINDS={"GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD","ANNOTATE","SHORT_CORNER","CORNER_END"};
     private static final java.util.function.LongSupplier ZERO=()->0L;
-    private static boolean helloExtended(String v){return v.matches("([6-9]|1[0-9]|20)");}
-    private static boolean helloProof(String v){return v.matches("([7-9]|1[0-9]|20)");}
+    private static boolean helloExtended(String v){return v.matches("([6-9]|1[0-9]|2[01])");}
+    private static boolean helloProof(String v){return v.matches("([7-9]|1[0-9]|2[01])");}
     private static int index(String[] a,String s)throws IOException{
         for(int i=0;i<a.length;i++)if(a[i].equals(s))return i;
         throw new IOException("Unknown value");

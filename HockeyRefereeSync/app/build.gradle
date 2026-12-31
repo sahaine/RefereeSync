@@ -6,10 +6,23 @@ android {
         applicationId 'uk.co.refereesync.prototype'
         minSdk 26
         targetSdk 35
-        versionCode 62
-        versionName '6.1-recovery-ux'
+        versionCode 64
+        versionName '6.3-wear'
     }
+    signingConfigs {
+        labDebug {
+            storeFile rootProject.file('build/debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+    buildTypes { debug { signingConfig signingConfigs.labDebug } }
+    sourceSets { debug { java.srcDir 'src/wearBridge/java' } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
-dependencies { implementation files('../libs/zxing-core-3.5.3.jar') }
+dependencies {
+    implementation files('../libs/zxing-core-3.5.3.jar')
+    debugImplementation 'com.google.android.gms:play-services-wearable:20.0.1'
+}

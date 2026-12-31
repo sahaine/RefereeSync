@@ -83,3 +83,7 @@ java -cp build/protocol-test MatchPresentationTest
 
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/PenaltyDisplay.java" tests/PenaltyDisplayTest.java
 java -cp build/protocol-test PenaltyDisplayTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/WearFrame.java" "$SRC/WearFrames.java" tests/WearFrameTest.java
+java -cp build/protocol-test WearFrameTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/WearCommand.java" tests/WearCommandTest.java
+java -cp build/protocol-test WearCommandTest

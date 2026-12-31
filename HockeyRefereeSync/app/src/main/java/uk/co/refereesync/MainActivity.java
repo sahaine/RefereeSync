@@ -744,6 +744,13 @@ public final class MainActivity extends Activity {
             box.addView(label("Penalty duration (seconds)",14,muted,true));
             duration.setText(kind.equals("GREEN")?"120":"300");box.addView(duration);
         }
+        Spinner reason=new Spinner(this);reason.setTag("card-reason");
+        if(card){
+            box.addView(label("Card reason",14,muted,true));
+            ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,IncidentDetails.reasonLabels());
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            reason.setAdapter(adapter);box.addView(reason);
+        }
         AlertDialog.Builder builder=new AlertDialog.Builder(this)
             .setTitle((card?kind+" card":"Goal scorer")+" · "+(team.equals("A")?"Home":"Away"))
             .setMessage(card?"Enter the player number for this card.":"Player number is optional.")
@@ -759,7 +766,7 @@ public final class MainActivity extends Activity {
                 if(!PlayerPromptPolicy.validPlayer(card,number)){
                     player.setError(card?"Player number is required":"Enter a valid player number");return;
                 }
-                String target=IncidentDetails.annotation(id,number,ms);
+                String target=IncidentDetails.annotation(id,number,ms,card?reason.getSelectedItemPosition():0);
                 if(card)markCardSubmitted(id);
                 run(s->s.session.edit("ANNOTATE",team,target),false);d.dismiss();
             }catch(RuntimeException ex){player.setError("Enter a valid player number and duration");}
@@ -905,7 +912,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 6.2",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 6.3",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);if(view==null||view.state==null)body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}

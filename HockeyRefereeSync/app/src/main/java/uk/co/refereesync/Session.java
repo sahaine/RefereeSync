@@ -24,6 +24,14 @@ public final class Session {
     private long peerConfirmedRevision=-1,peerConfirmedEpoch=-1;
     public long peerConfirmedRevision(){return peerConfirmedRevision;}
     public Edit reviewIntent(){return reviewIntent;}
+    /** 0 absent, 1 in flight, 2 requires manual review. */
+    int intentStatus(String id){
+        if(reviewIntent!=null&&reviewIntent.id.equals(id))return 2;
+        if(pending!=null&&pending.id.equals(id))return 1;
+        for(Edit e:journal)if(e.id.equals(id))return 1;
+        return 0;
+    }
+
     private void retainPending(){
         if(pending!=null){reviewIntent=pending;pending=null;}
     }
@@ -209,7 +217,7 @@ public final class Session {
         peerConfirmedRevision=peerConfirmedEpoch=-1;
         lastRx=lastPing=lastClockSync=now.getAsLong();rttMs=-1;log("LINK_OPEN");
         notice="Connecting match state";
-        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"20",
+        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"21",
             state==null?"0":Long.toString(state.revision),state==null?"0":Integer.toString(state.log.size()),
             state==null?"":state.prefixProof(state.log.size()));
         persist.run();
@@ -434,7 +442,7 @@ public final class Session {
         if(type.equals("HELLO")){
             ready=false;
             if(recoveryHold){emit("ERROR","Recovered snapshot requires manual review.");return;}
-            if(f.length!=9||!"20".equals(f[5])){
+            if(f.length!=9||!"21".equals(f[5])){
                 ready=false;notice="Protocol version mismatch; update both phones";
                 emit("ERROR",notice);log("VERSION_MISMATCH");return;
             }

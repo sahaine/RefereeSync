@@ -1,0 +1,52 @@
+name: Wear OS companion build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, hardening-review]
+permissions:
+  contents: read
+jobs:
+  companion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Install Android build tools
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - name: Build phone baseline and test protocol
+        run: |
+          cd HockeyRefereeSync
+          ./build-apk.sh
+          ./test-protocol.sh
+      - name: Build matching phone and watch APKs
+        run: cd HockeyRefereeSync && gradle --no-daemon :app:assembleDebug :wear:assembleDebug
+      - name: Verify same package and signing certificate
+        run: |
+          cd HockeyRefereeSync
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          PHONE=app/build/outputs/apk/debug/app-debug.apk
+          WATCH=wear/build/outputs/apk/debug/wear-debug.apk
+          for apk in "$PHONE" "$WATCH"; do
+            "$BT/aapt" dump badging "$apk" | grep -q "package: name='uk.co.refereesync.prototype'"
+            "$BT/apksigner" verify --print-certs "$apk" | grep 'certificate SHA-256 digest' > /tmp/refsync-$(basename "$apk").cert
+          done
+          diff -u /tmp/refsync-app-debug.apk.cert /tmp/refsync-wear-debug.apk.cert
+          mkdir -p build/companion
+          cp "$PHONE" build/companion/RefereeSync-Phone-Wear-v6.3.apk
+          cp "$WATCH" build/companion/RefereeSync-Watch-v6.3.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RefereeSync-wear-pair
+          path: HockeyRefereeSync/build/companion/*.apk
+          retention-days: 7
+          if-no-files-found: error

@@ -1,0 +1,77 @@
+package uk.co.refereesync;
+
+import java.nio.*;
+import java.util.*;
+
+/** Small, versioned, read-only watch projection. No player names or IDs. */
+public final class WearFrame {
+    public static final int MAX_PENALTIES=120;
+    public static final long RETAIN_MS=120000;
+    public static final class Penalty {
+        public final int side,kind; public final long end,finishedWall;
+        public Penalty(int side,int kind,long end,long finishedWall){
+            if(side<0||side>1||kind<1||kind>3||end<0||end>172800000L||finishedWall<0)
+                throw new IllegalArgumentException("Penalty");
+            this.side=side;this.kind=kind;this.end=end;this.finishedWall=finishedWall;
+        }
+    }
+    public final UUID matchId;
+    public final long revision,elapsed,periodEnd,wall;
+    public final boolean running;
+    public final int home,away,period,periods;
+    public final List<Penalty> penalties;
+    public WearFrame(UUID matchId,long revision,long elapsed,long periodEnd,long wall,boolean running,
+                     int home,int away,int period,int periods,List<Penalty> penalties){
+        if(matchId==null||revision<0||elapsed<0||periodEnd<elapsed||periodEnd>86400000L||wall<=0||
+           home<0||home>999||away<0||away>999||period<1||period>periods||periods>10||
+           penalties==null||penalties.size()>MAX_PENALTIES)throw new IllegalArgumentException("Frame");
+        this.matchId=matchId;this.revision=revision;this.elapsed=elapsed;this.periodEnd=periodEnd;this.wall=wall;
+        this.running=running;this.home=home;this.away=away;this.period=period;this.periods=periods;
+        this.penalties=Collections.unmodifiableList(new ArrayList<>(penalties));
+    }
+    public long elapsedAt(long now){
+        return Math.min(periodEnd,elapsed+(running?Math.max(0,now-wall):0));
+    }
+    public long remaining(Penalty p,long now){return Math.max(0,p.end-elapsedAt(now));}
+    public boolean visible(Penalty p,long now){
+        if(remaining(p,now)>0)return true;
+        long endWall=p.finishedWall>0?p.finishedWall:
+            running&&p.end>=elapsed&&p.end<=periodEnd?wall+(p.end-elapsed):0;
+        // A legacy event without a reliable wall time is kept conservatively.
+        return endWall==0||now<endWall||now-endWall<RETAIN_MS;
+    }
+    /** Prefer the next active penalty; otherwise show the most recently ended one. */
+    public Penalty soonest(int side,long now){
+        Penalty best=null;
+        for(Penalty p:penalties){
+            if(p.side!=side||!visible(p,now))continue;
+            if(best==null){best=p;continue;}
+            long a=remaining(p,now),b=remaining(best,now);
+            if((a>0&&b==0)||(a>0&&b>0&&a<b)||(a==0&&b==0&&p.end>best.end))best=p;
+        }
+        return best;
+    }
+    public byte[] encode(){
+        ByteBuffer b=ByteBuffer.allocate(68+18*penalties.size()).order(ByteOrder.BIG_ENDIAN);
+        b.put((byte)2).putLong(matchId.getMostSignificantBits()).putLong(matchId.getLeastSignificantBits()).putLong(revision).putLong(elapsed).putLong(periodEnd).putLong(wall)
+         .put((byte)(running?1:0)).putInt(home).putInt(away).putInt(period).putInt(periods)
+         .putShort((short)penalties.size());
+        for(Penalty p:penalties)b.put((byte)p.side).put((byte)p.kind).putLong(p.end).putLong(p.finishedWall);
+        return b.array();
+    }
+    public static WearFrame decode(byte[] data){
+        if(data==null||data.length<68||data.length>68+18*MAX_PENALTIES)throw new IllegalArgumentException("Frame size");
+        try{
+            ByteBuffer b=ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN);
+            if(b.get()!=2)throw new IllegalArgumentException("Version");
+            UUID match=new UUID(b.getLong(),b.getLong());
+            long rev=b.getLong(),elapsed=b.getLong(),end=b.getLong(),wall=b.getLong();
+            byte running=b.get();if(running!=0&&running!=1)throw new IllegalArgumentException("Clock");
+            int home=b.getInt(),away=b.getInt(),period=b.getInt(),periods=b.getInt(),n=b.getShort()&65535;
+            if(n>MAX_PENALTIES||b.remaining()!=n*18)throw new IllegalArgumentException("Penalties");
+            List<Penalty> ps=new ArrayList<>();
+            for(int i=0;i<n;i++)ps.add(new Penalty(b.get()&255,b.get()&255,b.getLong(),b.getLong()));
+            return new WearFrame(match,rev,elapsed,end,wall,running==1,home,away,period,periods,ps);
+        }catch(BufferUnderflowException e){throw new IllegalArgumentException("Truncated frame",e);}
+    }
+}

@@ -201,6 +201,72 @@ public final class MatchService extends Service implements MatchTransport.Listen
                 .setOnlyAlertOnce(false).setVisibility(Notification.VISIBILITY_PRIVATE).build());
         });
     }
+    // Optional Wear OS bridge is present in the Gradle companion build only.
+    // The standalone phone APK has no dependency on Google Play services.
+    private java.lang.reflect.Method wearPublisher;
+    private boolean wearChecked=false;
+    private String lastWearKey="";
+    private long lastWearAt=0;
+    private void publishWear(boolean force){
+        if(!wearChecked){
+            wearChecked=true;
+            try{wearPublisher=Class.forName("uk.co.refereesync.WearBridge")
+                .getMethod("publish",android.content.Context.class,byte[].class);}
+            catch(ReflectiveOperationException ignored){}
+        }
+        if(wearPublisher==null)return;
+        MatchState state=session==null?null:session.state;
+        String key=state==null?"empty":state.session+":"+state.revision+":"+state.epoch;
+        long t=SystemClock.elapsedRealtime();
+        if(!force&&key.equals(lastWearKey)&&(state==null||t-lastWearAt<30000))return;
+        try{
+            byte[] payload=state==null?new byte[]{0}:WearFrames.copy(state,System.currentTimeMillis()).encode();
+            wearPublisher.invoke(null,this,payload);
+            lastWearKey=key;lastWearAt=t;
+        }catch(ReflectiveOperationException|RuntimeException e){
+            DiagLog.w("WEAR","Watch projection unavailable");
+        }
+    }
+    public void refreshWear(){perform(s->s.publishWear(true));}
+    /** Watch requests are bound to one match and a stable event ID. Never
+     * acknowledge a card until it exists in the phone's match journal. */
+    public void submitWearCard(byte[] bytes,Consumer<Integer> reply){
+        WearCommand command;
+        try{command=WearCommand.decode(bytes);}catch(RuntimeException e){reply.accept(2);return;}
+        if(engine==null){reply.accept(3);return;}
+        engine.post(()->{
+            try{
+                if(session==null||session.state==null||!session.state.session.equals(command.match.toString())){
+                    reply.accept(2);return;
+                }
+                String id=command.id.toString();
+                if(session.state.contains(id)){reply.accept(1);return;}
+                int status=session.intentStatus(id);
+                if(status==2){reply.accept(3);return;}
+                long age=System.currentTimeMillis()-command.created;
+                if(status==0){
+                    if(age < -30000 || age > 120000 || !fatal.isEmpty() || session.hasUnresolvedWork() ||
+                       (!session.canEdit()&&(!session.connected||!session.ready||session.frozen))){
+                        reply.accept(2);return;
+                    }
+                    session.editWithId(command.kind(),command.team(),command.target(),id);
+                    publish();
+                }
+                checkWearCard(command,reply,0);
+            }catch(RuntimeException e){reply.accept(3);}
+        });
+    }
+    private void checkWearCard(WearCommand c,Consumer<Integer> reply,int attempt){
+        if(session==null||session.state==null||!session.state.session.equals(c.match.toString())){
+            reply.accept(2);return;
+        }
+        String id=c.id.toString();
+        if(session.state.contains(id)){reply.accept(1);return;}
+        int status=session.intentStatus(id);
+        if(status==2||attempt>=40){reply.accept(3);return;}
+        if(status==0){reply.accept(2);return;}
+        engine.postDelayed(()->checkWearCard(c,reply,attempt+1),300);
+    }
     private String lastSignature="";
     private void publish(){
         MatchState st=session==null?null:session.state;
@@ -213,7 +279,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
             }
             if(getSharedPreferences("ui",MODE_PRIVATE).getBoolean("actionNotifications",false))notifyAction(alert);
         }else if(st==null){actionText="";actionId="";actionAt=0;}
-        publishProjection();
+        publishProjection();publishWear(false);
         String sig=signature();if(sig.equals(lastSignature))return;lastSignature=sig;
         ViewState v=new ViewState(this);latest.set(v);lastHealth=v.health;lastCode=v.code;
         if(posted.compareAndSet(false,true))ui.post(()->{
@@ -285,6 +351,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
                     else if(active==internet&&internet!=null)internet.recover();
                     else {if(active!=null)active.stop();closed("Connection timed out");}
                 }
+                publishWear(false);
                 if(fieldRun.active()&&fieldRun.sample(fieldSample(),System.currentTimeMillis(),SystemClock.elapsedRealtime()))saveField();
                 // Persist the offline duration evidence even if the state is otherwise unchanged.
                 String code=wifi==null?"":wifi.pairingCode();
