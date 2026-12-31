@@ -489,8 +489,10 @@ public final class MainActivity extends Activity {
             b.setContentDescription(title+" · "+(team.equals("A")?"Home":"Away"));
             if(enabled){
                 int color=title.equals("GOAL")?0xff1565c0:title.equals("GREEN")?0xffa7e3b1:title.equals("YELLOW")?0xffffe69a:
-                    title.equals("RED")?0xfff5a6a6:0;
-                if(color!=0){b.setBackground(bg(color,10));b.setTextColor(title.equals("GOAL")?Color.WHITE:navy);}
+                    title.equals("RED")?0xfff5a6a6:title.equals("Short corner")?0xffd8c8f2:
+                    title.equals("Sub")?0xfff6c6a8:0;
+                if(color!=0){b.setBackground(bg(color,10));b.setTextColor(title.equals("GOAL")?Color.WHITE:
+                    title.equals("Short corner")||title.equals("Sub")?Color.BLACK:navy);}
             }
             row.addView(b,p);
         }
