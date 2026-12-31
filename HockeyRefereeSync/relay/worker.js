@@ -41,7 +41,7 @@ export default {
       if(!['/v2/create','/v2/announce','/v2/find','/v2/lock'].includes(u.pathname))return response(404);
       let p;try{p=await input(req);}catch{return response(400);}
       const ip=await digest(req.headers.get('CF-Connecting-IP')||'unknown');
-      const gate=await env.RATES.getByName('v2:'+ip).fetch('https://internal/check');
+      const gate=await env.RATES.getByName('v2:'+ip).fetch('https://internal/check-discovery');
       if(!gate.ok)return response(429);
       if(u.pathname==='/v2/find'){
         if(!validPoint(p))return response(400);
@@ -68,7 +68,7 @@ export default {
     }
     if(u.pathname==='/v1/rooms'&&req.method==='POST'){
       const ip=await digest(req.headers.get('CF-Connecting-IP')||'unknown');
-      const gate=await env.RATES.getByName(ip).fetch('https://internal/check');
+      const gate=await env.RATES.getByName(ip).fetch('https://internal/check-discovery');
       if(!gate.ok)return response(429,'{"error":"rate limited"}');
       const room=hex(16),hostKey=hex(32);
       const r=await env.ROOMS.getByName(room).fetch('https://internal/init',{method:'POST',body:await digest(hostKey)});
@@ -104,7 +104,7 @@ export class RateGate {
     }
     let s=await this.ctx.storage.get('rate');
     if(!s||now>=s.until)s={count:0,until:now+60000};
-    if(s.count>=20)return response(429);
+    if(s.count>=(path==='/check-discovery'?180:20))return response(429);
     s.count++;await this.ctx.storage.put('rate',s);await this.ctx.storage.setAlarm(s.until);
     return response(200);
   }
