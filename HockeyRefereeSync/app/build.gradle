@@ -6,8 +6,8 @@ android {
         applicationId 'uk.co.refereesync.prototype'
         minSdk 26
         targetSdk 35
-        versionCode 33
-        versionName '3.3-card-colours'
+        versionCode 34
+        versionName '3.4-pastel-cards'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

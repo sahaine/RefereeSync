@@ -109,7 +109,7 @@ public class PairTest extends Instrumentation {
    if(!(badgeParent instanceof ViewGroup)||((ViewGroup)badgeParent).getChildCount()!=2||
       ((ViewGroup)badgeParent).getChildAt(1)!=health)
      throw new Exception("Sync status not beside role badge");
-   String[] cards={"GREEN","YELLOW","RED"};int[] colors={0xff16803d,0xfff5c542,0xffc62828};
+   String[] cards={"GREEN","YELLOW","RED"};int[] colors={0xffa7e3b1,0xffffe69a,0xfff5a6a6};
    for(int i=0;i<cards.length;i++)for(String team:new String[]{"Home","Away"}){
     Button card=button(root,cards[i]+" · "+team);
     if(card==null||!(card.getBackground() instanceof android.graphics.drawable.GradientDrawable)||
