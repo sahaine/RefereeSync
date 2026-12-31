@@ -17,11 +17,13 @@ public final class IntervalClockTest {
   check(p.h.state.breakRemaining()==0&&p.c.state.breakRemaining()==0,"next period clears interval");
   p.h.toggleClock();p.pump();p.advance(60000);
   check(p.h.state.breakRemaining()==600000&&p.c.state.breakRemaining()==600000,"halfway interval");
-  p.advance(650000);check(p.h.state.breakRemaining()==0&&p.c.state.breakRemaining()==0,"interval clamps");
-  p.h.edit("PERIOD","A","3");p.pump();p.h.toggleClock();p.pump();p.advance(60000);
+  p.advance(600000);check(p.h.state.period()==3&&p.c.state.period()==3&&!p.h.state.running,
+      "halfway interval automatically advances without starting clock");
+  p.h.toggleClock();p.pump();p.advance(60000);
   check(p.h.state.breakRemaining()==120000,"third interval");
-  p.h.edit("PERIOD","A","4");p.pump();p.h.toggleClock();p.pump();p.advance(60000);
+  p.advance(120000);check(p.h.state.period()==4&&!p.h.state.running,"third interval advances");
+  p.h.toggleClock();p.pump();p.advance(60000);
   check(!p.h.state.canAdvance()&&p.h.state.breakRemaining()==0,"no final interval");
-  System.out.println("PASS interval countdown, halfway break, sync, snapshot, expiry and final period");
+  System.out.println("PASS interval countdown, automatic advance, halfway break, sync, snapshot and final period");
  }
 }

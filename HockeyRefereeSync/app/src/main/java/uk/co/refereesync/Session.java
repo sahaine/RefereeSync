@@ -298,6 +298,17 @@ public final class Session {
             }
         }catch(RuntimeException ex){notice=ex.getMessage();pending=null;log("EDIT_FAILED cause="+ex.getClass().getSimpleName());persist.run();}
     }
+    private long nextAutoAdvanceAttempt;
+    /** The host performs the same locked edit as Next period when the interval
+     * finishes. It does not start the next period clock. */
+    private void advanceAfterInterval(long t){
+        if(!host||state==null||!state.canAdvance()||state.breakDuration()<=0||
+           state.breakElapsed()<state.breakDuration()||sharedEndPending||sharedEndDisposition!=0||
+           frozen||hasUnresolvedWork()||(!canEdit()&&(!connected||!ready))||t<nextAutoAdvanceAttempt)return;
+        nextAutoAdvanceAttempt=t+5000;
+        log("INTERVAL_COMPLETE_AUTO_ADVANCE");
+        edit("PERIOD","A",Integer.toString(state.period()+1));
+    }
     /** True means the transport must be closed and explicitly reconnected. */
     public boolean checkTimeouts(){
         long t=now.getAsLong();
@@ -308,6 +319,7 @@ public final class Session {
         if(host&&state!=null&&state.running&&state.atPeriodEnd()&&!quarantined&&!recoveryHold&&!sharedEndPending){
             setClock(false);notice="Period ended";log("PERIOD_ENDED");
         }
+        advanceAfterInterval(t);
         // The guest probes every 3s; the host also probes every 12s for RTT.
         // Replies keep both sides live without two simultaneous ping loops.
         if(connected && t-lastPing>=(host?12000:HEARTBEAT_MS)){
