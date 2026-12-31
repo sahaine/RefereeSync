@@ -57,7 +57,7 @@ public final class MatchState {
             if(wallAt<0||wallAt>253402300799999L)throw new IllegalArgumentException("Event wall time");
             if(id==null || id.length()>80 || id.isEmpty() || at<0 || at>86400000L)
                 throw new IllegalArgumentException("Invalid edit");
-            if(!Arrays.asList("GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD","ANNOTATE","SHORT_CORNER","CORNER_END").contains(kind))
+            if(!Arrays.asList("GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD","ANNOTATE","SHORT_CORNER","CORNER_END","ADJUST").contains(kind))
                 throw new IllegalArgumentException("Invalid event");
             if(!"A".equals(team) && !"B".equals(team)) throw new IllegalArgumentException("Invalid team");
             if(target==null || target.length()>80 || ("REMOVE".equals(kind)&&target.isEmpty()))
@@ -65,6 +65,8 @@ public final class MatchState {
             if(kind.equals("SHORT_CORNER")){if(!target.isEmpty())CornerDetails.started(target);}
             else if(kind.equals("CORNER_END")){
                 if(target.isEmpty()||!UUID.fromString(target).toString().equals(target))throw new IllegalArgumentException("Invalid corner reference");
+            }else if(kind.equals("ADJUST")){
+                if(!team.equals("A")||!(target.equals("+10")||target.equals("-10")))throw new IllegalArgumentException("Clock adjustment");
             }else if(kind.equals("ANNOTATE"))IncidentDetails.annotationId(target);
             else if(!kind.equals("REMOVE")&&!kind.equals("FORMAT")&&!kind.equals("PERIOD"))IncidentDetails.validate(kind,target);
             this.id=id;this.kind=kind;this.team=team;this.target=target;this.at=at;this.wallAt=wallAt;
@@ -133,6 +135,11 @@ public final class MatchState {
     }
     /** Validate user actions against the current live state, not while restoring history. */
     public void validateAction(Edit e){
+        if(e.kind.equals("ADJUST")){
+            long shifted=elapsed()+(e.target.equals("+10")?-10000:10000);
+            long start=periodEnd()-(long)format()[1]*60000L;
+            if(shifted<start||shifted>periodEnd())throw new IllegalArgumentException("Adjustment exceeds period bounds");
+        }
         if(e.kind.equals("ANNOTATE"))validateAnnotation(e);
         if(e.kind.equals("CORNER_END"))validateCornerEnd(e);
         if(e.kind.equals("FORMAT")){validateFormat(e.target);if(!canConfigure())throw new IllegalArgumentException("Set format before starting the clock");}
@@ -169,7 +176,7 @@ public final class MatchState {
         else if(e.kind.equals("ANNOTATE")){
             String id=IncidentDetails.annotationId(e.target);Edit old=result.get(id);
             if(old!=null)result.put(id,new Edit(id,old.kind,old.team,IncidentDetails.annotatedPlayer(e.target),old.at,old.wallAt));
-        }else if(!e.kind.equals("FORMAT")&&!e.kind.equals("PERIOD")&&!e.kind.equals("CORNER_END"))result.put(e.id,e);
+        }else if(!e.kind.equals("FORMAT")&&!e.kind.equals("PERIOD")&&!e.kind.equals("CORNER_END")&&!e.kind.equals("ADJUST"))result.put(e.id,e);
         return result;
     }
     /** Most recent surviving corner, unless it has been explicitly taken. */
@@ -185,9 +192,16 @@ public final class MatchState {
         if(c==null||!c.id.equals(e.target)||!c.team.equals(e.team))
             throw new IllegalArgumentException("Corner is no longer active");
     }
-    public boolean apply(Edit e){
+    public boolean apply(Edit e){return apply(e,true);}
+    // Snapshot decoding replays the log without applying clock changes twice.
+    boolean apply(Edit e,boolean affectClock){
         if(contains(e.id))return false;
         if(log.size()>=MAX_EDITS)throw new IllegalStateException("Match log is full");
+        if(e.kind.equals("ADJUST")){
+            long shifted=elapsed()+(e.target.equals("+10")?-10000:10000);
+            long start=periodEnd()-(long)format()[1]*60000L;
+            if(shifted<start||shifted>periodEnd())throw new IllegalArgumentException("Adjustment exceeds period bounds");
+        }
         if(e.kind.equals("ANNOTATE"))validateAnnotation(e);
         if(e.kind.equals("CORNER_END"))validateCornerEnd(e);
         if(e.kind.equals("FORMAT")){validateFormat(e.target);if(e.at!=0)throw new IllegalArgumentException("Invalid format time");}
@@ -196,6 +210,12 @@ public final class MatchState {
             throw new IllegalArgumentException("Invalid period");
         if(e.kind.equals("REMOVE") && !incidents().containsKey(e.target))
             throw new IllegalArgumentException("Event no longer exists");
+        if(e.kind.equals("ADJUST")&&affectClock){
+            long start=periodEnd()-(long)format()[1]*60000L;
+            baseMs=Math.max(start,Math.min(periodEnd(),elapsed()+(e.target.equals("+10")?-10000:10000)));
+            anchorMs=now.getAsLong();
+            if(baseMs>=periodEnd()){running=false;startBreakIfNeeded();}
+        }
         log.add(e);
         if(e.kind.equals("PERIOD")){breakAnchor=-1;breakBase=0;}
         return true;
@@ -225,7 +245,7 @@ public final class MatchState {
         MatchState m=new MatchState(now,f[0]);m.owner=f[1];m.epoch=Long.parseLong(f[2]);m.baseMs=Long.parseLong(f[3]);
         if(m.epoch<1||m.baseMs<0||m.baseMs>86400000L)throw new IllegalArgumentException("State values");
         m.running=Boolean.parseBoolean(f[4]);m.anchorMs=now.getAsLong();
-        for(int i=0;i<n;i++)m.apply(Edit.decode(f[6+i]));
+        for(int i=0;i<n;i++)m.apply(Edit.decode(f[6+i]),false);
         if(f.length>=7+n){m.revision=Long.parseLong(f[6+n]);if(m.revision<0)throw new IllegalArgumentException("Revision");}
         if(f.length>=8+n)m.restoreClockHistory(f[7+n]);
         if(f.length==9+n)m.restoreBreakElapsed(Long.parseLong(f[8+n]));

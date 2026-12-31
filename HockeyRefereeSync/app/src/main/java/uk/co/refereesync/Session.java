@@ -340,6 +340,13 @@ public final class Session {
         }
         return false;
     }
+    /** Adjust remaining time by ten seconds using the normal exclusive edit lock. */
+    public void adjustTime(boolean add){
+        if(state==null||frozen||hasUnresolvedWork()||(!canEdit()&&(!connected||!ready))){
+            notice="Connect and wait for sync before adjusting time";return;
+        }
+        edit("ADJUST","A",add?"+10":"-10");
+    }
     /** Clock changes require the same confirmed master lock as incidents.
      * The host remains the authoritative clock timekeeper and lock arbiter. */
     public void toggleClock(){

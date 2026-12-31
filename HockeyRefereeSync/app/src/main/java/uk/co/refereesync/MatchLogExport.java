@@ -43,6 +43,7 @@ public final class MatchLogExport {
         return "Field goal";
     }
     private static String details(MatchState m,MatchState.Edit e){
+        if(e.kind.equals("ADJUST"))return e.target.equals("+10")?"Time added · 10s":"Time removed · 10s";
         if(e.kind.equals("SHORT_CORNER"))
             return team(e.team)+" Short corner "+(!e.target.isEmpty()&&CornerDetails.duration(e.target)==0?"re-awarded":"awarded");
         String text=team(e.team)+" "+(e.kind.equals("GOAL")?goalType(m,e):e.kind);
@@ -92,7 +93,8 @@ public final class MatchLogExport {
         for(MatchState.Edit e:m.log){
             if(e.kind.equals("ANNOTATE"))continue;
             String action;
-            if(e.kind.equals("FORMAT"))action="Format "+e.target;
+            if(e.kind.equals("ADJUST"))action=details(m,e);
+            else if(e.kind.equals("FORMAT"))action="Format "+e.target;
             else if(e.kind.equals("PERIOD"))action="Period "+e.target+" started";
             else if(e.kind.equals("REMOVE")){
                 MatchState.Edit original=known.get(e.target);
@@ -108,7 +110,7 @@ public final class MatchLogExport {
         }
         // Match time never advances during a pause; wall time breaks ties. Legacy
         // records without wall timestamps retain their stable insertion order.
-        entries.sort(Comparator.comparingLong((Entry e)->e.match).thenComparingLong(e->e.wall)
+        entries.sort(Comparator.comparingLong((Entry e)->e.wall).thenComparingLong(e->e.match)
             .thenComparingInt(e->e.action.startsWith("Clock paused")?2:e.action.startsWith("Clock ")?0:1));
         Collections.reverse(entries); // Newest first in both the screen and shared log.
         return entries;

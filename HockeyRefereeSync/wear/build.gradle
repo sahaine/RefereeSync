@@ -18,16 +18,17 @@ android {
         }
     }
     buildTypes { debug { signingConfig signingConfigs.labDebug } }
-    sourceSets {
-        main.java {
-            srcDirs 'src/main/java', '../app/src/main/java'
-            include 'uk/co/refereesync/wear/**'
-            include 'uk/co/refereesync/WearFrame.java'
-            include 'uk/co/refereesync/WearCommand.java'
-            include 'uk/co/refereesync/PeriodAlert.java'
-            include 'uk/co/refereesync/IncidentDetails.java'
-        }
-    }
+    sourceSets { main.java.srcDir "${buildDir}/generated/refsync-shared" }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies { implementation 'com.google.android.gms:play-services-wearable:20.0.1' }
+
+// Copy only the wire model, never the phone's Android implementation.
+tasks.register('copyRefSyncShared', Copy) {
+    from('../app/src/main/java') {
+        include 'uk/co/refereesync/WearFrame.java', 'uk/co/refereesync/WearCommand.java',
+                'uk/co/refereesync/IncidentDetails.java', 'uk/co/refereesync/PeriodAlert.java'
+    }
+    into "${buildDir}/generated/refsync-shared"
+}
+tasks.named('preBuild').configure { dependsOn 'copyRefSyncShared' }

@@ -23,7 +23,7 @@ public final class WearFrame {
     public WearFrame(UUID matchId,long revision,long elapsed,long periodEnd,long wall,boolean running,
                      int home,int away,int period,int periods,List<Penalty> penalties){
         if(matchId==null||revision<0||elapsed<0||periodEnd<elapsed||periodEnd>86400000L||wall<=0||
-           home<0||home>999||away<0||away>999||period<1||period>periods||periods>10||
+           home<0||home>999||away<0||away>999||period<1||period>periods||periods>20||
            penalties==null||penalties.size()>MAX_PENALTIES)throw new IllegalArgumentException("Frame");
         this.matchId=matchId;this.revision=revision;this.elapsed=elapsed;this.periodEnd=periodEnd;this.wall=wall;
         this.running=running;this.home=home;this.away=away;this.period=period;this.periods=periods;

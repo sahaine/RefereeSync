@@ -15,7 +15,7 @@ public final class PacketCodec {
     private static final int MAGIC=0xd5, MAX=65535;
     private static final String[] TYPES={"","HELLO","STATE","WANT","OFFER","READY","REVOKE",
         "RELEASED","EDIT","CANCEL","ERROR","PING","PONG","SIM_BEGIN","SIM_RESUME","SIM_ACK","DELTA","RESYNC","GRANT","PATCH","TIME","ACK","CLOCK_SET","CLOCK_REPLY","END_SHARE","END_REPLY"};
-    private static final String[] KINDS={"GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD","ANNOTATE","SHORT_CORNER","CORNER_END"};
+    private static final String[] KINDS={"GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD","ANNOTATE","SHORT_CORNER","CORNER_END","ADJUST"};
     private static final java.util.function.LongSupplier ZERO=()->0L;
     private static boolean helloExtended(String v){return v.matches("([6-9]|1[0-9]|2[01])");}
     private static boolean helloProof(String v){return v.matches("([7-9]|1[0-9]|2[01])");}
@@ -94,7 +94,7 @@ public final class PacketCodec {
             else if(e.kind.equals("SHORT_CORNER"))tag=7;
             else if(e.kind.equals("SUB"))tag=3;
             else if(e.kind.equals("FORMAT"))tag=4;
-            else if(e.kind.equals("PERIOD"))tag=5;
+            else if(e.kind.equals("PERIOD")||e.kind.equals("ADJUST"))tag=5;
             else if(e.kind.equals("ANNOTATE"))tag=6;
             else tag=2;
         }
@@ -108,7 +108,7 @@ public final class PacketCodec {
             case 4:
                 MatchState.validateFormat(e.target);String[] fmt=e.target.split("x");
                 num(o,positive(fmt[0]));num(o,positive(fmt[1]));break;
-            case 5:num(o,positive(e.target));break;
+            case 5:num(o,e.kind.equals("ADJUST")?(e.target.equals("+10")?1:2):positive(e.target));break;
             case 6:
                 IncidentDetails.annotationId(e.target);String[] a=e.target.split(":");
                 id(o,a[1]);num(o,playerCode(a[2],IncidentDetails.reason(IncidentDetails.annotatedPlayer(e.target))));num(o,positive(a[3]));break;
@@ -133,7 +133,11 @@ public final class PacketCodec {
                 case 4:
                     if(!k.equals("FORMAT"))throw new IOException("Target kind");
                     target=num(i)+"x"+num(i);MatchState.validateFormat(target);break;
-                case 5:if(!k.equals("PERIOD"))throw new IOException("Target kind");target=Long.toString(num(i));break;
+                case 5:
+                    long value=num(i);
+                    if(k.equals("ADJUST")){if(value!=1&&value!=2)throw new IOException("Adjustment");target=value==1?"+10":"-10";}
+                    else if(k.equals("PERIOD"))target=Long.toString(value);else throw new IOException("Target kind");
+                    break;
                 case 6:if(!k.equals("ANNOTATE"))throw new IOException("Target kind");
                     String eventId=id(i);long scorer=num(i);
                     long annotationDuration=num(i);String decoded=playerFromCode(scorer,annotationDuration);
@@ -173,7 +177,7 @@ public final class PacketCodec {
         m.owner=(ownership&1)==0?"H":"C";m.epoch=ownership>>>1;m.revision=num(i);m.baseMs=num(i);
         if(m.session.isEmpty()||m.epoch<1||m.baseMs>86400000L)throw new IOException("State");
         m.running=i.readBoolean();long n=num(i);if(n>MatchState.MAX_EDITS)throw new IOException("State size");
-        try{for(int k=0;k<n;k++)m.apply(edit(i));}catch(RuntimeException ex){throw new IOException("State edits",ex);}
+        try{for(int k=0;k<n;k++)m.apply(edit(i),false);}catch(RuntimeException ex){throw new IOException("State edits",ex);}
         m.clockEventsDropped=num(i);long clocks=num(i);
         if(clocks>MatchState.MAX_CLOCK_EVENTS)throw new IOException("Clock history size");
         try{for(int k=0;k<clocks;k++){long rev=num(i),at=num(i),flags=num(i);m.recordClock(rev,at,(flags&1)!=0,(flags>>>1)-1,num(i));}}

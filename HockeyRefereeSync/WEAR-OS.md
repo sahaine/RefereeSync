@@ -5,7 +5,8 @@ paired Android/Wear OS companion, not a standalone watch or iPhone app.
 
 ## Screen and controls
 
-- Period countdown and score are prominent. The only connection indicator is
+- Period countdown and score are prominent. A once-per-period warning occurs
+  at 2:00 remaining on the phone and on a connected watch. The only connection indicator is
   the phone link.
 - Home's next-ending penalty is on the left; Away's is on the right. Active
   penalties take priority over recently ended penalties. An ended penalty is
@@ -43,3 +44,8 @@ Google's cloud as well as Bluetooth. A snapshot is sent on changes and at
 snapshots stale; card entry requires a fresh phone link. No independent
 watch-to-watch editing is provided. Physical watch/phone pairing, battery
 behaviour and actual delivery still require device testing.
+
+The phone has four equally spaced header controls: undo last event, start/pause,
+add 10 seconds, and remove 10 seconds. Clock adjustments preserve the running
+state, are limited to the current period, use the normal edit lock and are
+recorded in the match log.

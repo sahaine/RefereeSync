@@ -196,38 +196,39 @@ public class PairTest extends Instrumentation {
       throw new Exception("Unexpected extra action buttons");
    Button undo=button(root,"Undo last event"),goal=button(root,"GOAL · Home");
    if(undo==null||goal==null)throw new Exception("Event controls missing");
-   ViewGroup parent=(ViewGroup)undo.getParent();
-   if(goal.getParent()==parent||parent.indexOfChild(undo)<0)
-      throw new Exception("Undo control missing from event section");
+   ViewGroup controls=(ViewGroup)undo.getParent();
+   if(controls.getChildCount()!=4||button(root,"Add 10 seconds")==null||button(root,"Remove 10 seconds")==null)
+      throw new Exception("Four clock controls missing");
+   ViewGroup parent=(ViewGroup)goal.getParent().getParent();
    Button end=button(root,"End shared match");if(end==null)end=button(root,"End on this phone");
-   Button sub=button(root,"Sub · Home");
-   if(end==null||sub==null||end.getParent()!=parent||((View)sub.getParent()).getParent()!=parent||
-      parent.indexOfChild(end)<=parent.indexOfChild((View)sub.getParent()))
-     throw new Exception("End control must follow event controls");
-   View goalRow=(View)goal.getParent();
-   if(goalRow.getParent()!=parent||parent.indexOfChild(undo)>=parent.indexOfChild(goalRow))
-      throw new Exception("Undo must be the first event control");
+   Button sub=button(root,"Sub · Home"),share=button(root,"Share match log"),work=button(root,"Work independently");
+   if(end==null||sub==null||share==null||work==null||end.getParent()!=parent||share.getParent()!=parent||
+      work.getParent()!=parent||((View)sub.getParent()).getParent()!=parent||
+      parent.indexOfChild(share)<=parent.indexOfChild((View)sub.getParent())||
+      parent.indexOfChild(end)<=parent.indexOfChild(share)||parent.indexOfChild(work)<=parent.indexOfChild(end))
+     throw new Exception("Match ending controls must follow Share match log");
    View penalty=(View)get(activity,"penaltyClock"),total=(View)get(activity,"totalClock");
-   if(penalty==null||total==null||penalty.getParent()!=total.getParent()||total.getParent()==parent)
-     throw new Exception("Penalties and total clock must be pinned in header");
+   if(penalty==null||total==null||penalty.getParent()!=total.getParent())
+     throw new Exception("Penalties must be pinned");
    ViewGroup header=(ViewGroup)total.getParent();
    Button pause=button(root,"Pause timer");
-   if(pause==null||pause.getParent()!=header||header.indexOfChild(penalty)>=header.indexOfChild(pause))
-     throw new Exception("Penalties must be above the timer button");
+   if(pause==null||pause.getParent()!=controls||controls.getParent()!=header||
+      header.indexOfChild(penalty)>=header.indexOfChild(controls))
+     throw new Exception("Controls must follow pinned penalties");
    View scoreLine=(View)get(activity,"scoreLine"),clockLine=(View)get(activity,"clock");
    if(scoreLine==null||clockLine==null)throw new Exception("Score or clock missing");
    ViewGroup homeColumn=(ViewGroup)scoreLine.getParent(),scoreColumn=(ViewGroup)homeColumn.getParent();
    ViewGroup timeColumn=(ViewGroup)clockLine.getParent(),board=(ViewGroup)scoreColumn.getParent();
    TextView homeLabel=(TextView)homeColumn.getChildAt(0);
    TextView period=(TextView)get(activity,"periodClock"),timer=(TextView)clockLine;
-   if((period.getGravity()&android.view.Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)!=android.view.Gravity.END||
-      (timer.getGravity()&android.view.Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)!=android.view.Gravity.END)
-     throw new Exception("Period and timer must be right aligned");
+   if((period.getGravity()&android.view.Gravity.HORIZONTAL_GRAVITY_MASK)!=android.view.Gravity.CENTER_HORIZONTAL||
+      (timer.getGravity()&android.view.Gravity.HORIZONTAL_GRAVITY_MASK)!=android.view.Gravity.CENTER_HORIZONTAL)
+     throw new Exception("Timer must be centred");
    if(!"0".contentEquals(((TextView)scoreLine).getText()))throw new Exception("Zero score must not be padded");
    if(!"HOME".contentEquals(homeLabel.getText())||scoreColumn.getChildCount()!=3)
      throw new Exception("Score labels not aligned with digits");
    if(timeColumn.getParent()!=board||board.indexOfChild(scoreColumn)>=board.indexOfChild(timeColumn))
-     throw new Exception("Score must be left of running clock");
+     throw new Exception("Score must be above running clock");
    clockRef.set(get(activity,"clock"));
   }catch(Exception e){throw new RuntimeException(e);}});
   if(clockRef.get()==null)throw new Exception("Clock missing");

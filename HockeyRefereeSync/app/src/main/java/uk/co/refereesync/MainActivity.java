@@ -963,11 +963,9 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,-2,1);hp.leftMargin=dp(3);
             roleRow.addView(healthLine,hp);
             top.addView(roleRow);
-            TextView connection=label(MatchPresentation.status(view.connected,view.ready,view.recovery,view.health),14,view.connected&&view.ready?navy:0xff9c4510,true);
-            connection.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);top.addView(connection);
             top.addView(new View(this),-1,dp(6));
             LinearLayout scoreboard=new LinearLayout(this);scoreboard.setOrientation(LinearLayout.HORIZONTAL);
-            scoreboard.setGravity(Gravity.CENTER_VERTICAL);
+            scoreboard.setOrientation(LinearLayout.VERTICAL);scoreboard.setGravity(Gravity.CENTER_HORIZONTAL);
             LinearLayout scoreColumn=new LinearLayout(this);scoreColumn.setOrientation(LinearLayout.HORIZONTAL);
             scoreColumn.setGravity(Gravity.BOTTOM);
             for(String team:new String[]{"A","B"}){
@@ -990,8 +988,12 @@ public final class MainActivity extends Activity {
             clock=label("",52,navy,true);clock.setSingleLine(true);
             clock.setAutoSizeTextTypeUniformWithConfiguration(24,52,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             clock.setGravity(Gravity.END);timeColumn.addView(clock,-1,-2);
-            scoreboard.addView(scoreColumn,new LinearLayout.LayoutParams(0,-2,1));
-            scoreboard.addView(timeColumn,new LinearLayout.LayoutParams(0,-2,1));
+            scoreColumn.setGravity(Gravity.CENTER);
+            scoreboard.addView(scoreColumn,new LinearLayout.LayoutParams(dp(210),-2));
+            timeColumn.setGravity(Gravity.CENTER_HORIZONTAL);
+            periodClock.setGravity(Gravity.CENTER);clock.setGravity(Gravity.CENTER);
+            clock.setTextSize(72);clock.setAutoSizeTextTypeUniformWithConfiguration(40,72,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            scoreboard.addView(timeColumn,new LinearLayout.LayoutParams(-1,-2));
             top.addView(scoreboard);
             totalClock=label("",13,muted,false);top.addView(totalClock);
             if(view.recovery){
@@ -1023,23 +1025,30 @@ public final class MainActivity extends Activity {
             CharSequence penalties=penaltyText(m);
             penaltyClock=label("",21,muted,false);penaltyClock.setText(penalties);penaltyClock.setTag(penaltyStyle);
             penaltyClock.setVisibility(penalties.length()==0?View.GONE:View.VISIBLE);top.addView(penaltyClock);
-            top.addView(makeButton(m.clockButtonLabel(),()->run(s->s.session.toggleClock(),false),view.clockAvailable),-1,dp(48));
+            Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
+            LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.HORIZONTAL);
+            String clockLabel=m.clockButtonLabel();
+            MatchControlButton.Icon clockIcon=m.running?MatchControlButton.Icon.PAUSE:MatchControlButton.Icon.START;
+            MatchControlButton[] icons={
+                new MatchControlButton(this,MatchControlButton.Icon.UNDO,"Undo last event",
+                    ()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null),
+                new MatchControlButton(this,clockIcon,clockLabel,()->run(s->s.session.toggleClock(),false),view.clockAvailable),
+                new MatchControlButton(this,MatchControlButton.Icon.ADD,"Add 10 seconds",
+                    ()->run(s->s.session.adjustTime(true),false),enabled),
+                new MatchControlButton(this,MatchControlButton.Icon.REMOVE,"Remove 10 seconds",
+                    ()->run(s->s.session.adjustTime(false),false),enabled)
+            };
+            for(MatchControlButton icon:icons)controls.addView(icon,new LinearLayout.LayoutParams(0,-1,1));
+            top.addView(controls,-1,dp(48));
             if(m.canConfigure())button("Match format · "+m.format()[0]+"x"+m.format()[1],this::configureFormat,!view.frozen&&(view.editable||view.connected&&view.ready));
             if(m.canAdvance())button("Next period",()->run(s->s.session.edit("PERIOD","A",Integer.toString(m.period()+1)),false),
                 !view.frozen&&(view.editable||view.connected&&view.ready));
             gap(8);body.addView(label("Record event",19,navy,true));
-            Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
-            button("Undo last event",()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null);
             teamHeader();
             teamButtons("GOAL",team->quickIncident("GOAL",team),enabled);
             cardShapes(enabled);
             if(showShortCorners())teamButtons("Short corner",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
             if(showSubs())teamButtons("Sub",this::substitution,enabled);
-            endMatchButton();
-            if(!view.independent)
-                button("Work independently",()->confirm("Work independently?",
-                    "Disconnect and keep this match and all recorded events on this phone. Further changes will not sync.",
-                    ()->run(MatchService::independent,false)),view.canIndependent);
             gap(8);body.addView(label("Match log",18,navy,true));
             timelineRow("Clock Time","Match Time","Period Time","Action",true);
             if(m.clockEventsDropped>0)body.addView(label(m.clockEventsDropped+" older clock entries omitted",12,muted,false));
@@ -1048,6 +1057,11 @@ public final class MainActivity extends Activity {
             for(MatchLogExport.Entry e:entries)timelineRow(MatchLogExport.clockTime(e.wall),
                 MatchLogExport.time(e.match),"P"+e.period+" "+MatchLogExport.time(e.periodTime),e.action,false);
             button("Share match log",this::shareMatchLog,true);
+            endMatchButton();
+            if(!view.independent)
+                button("Work independently",()->confirm("Work independently?",
+                    "Disconnect and keep this match and all recorded events on this phone. Further changes will not sync.",
+                    ()->run(MatchService::independent,false)),view.canIndependent);
         }
         gap(12);if(view.state==null)body.addView(label("Link operators",19,navy,true));
         if(view.state==null){
