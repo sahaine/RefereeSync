@@ -1038,6 +1038,8 @@ public final class MainActivity extends Activity {
                 new MatchControlButton(this,MatchControlButton.Icon.REMOVE,"Remove 10 seconds",
                     ()->run(s->s.session.adjustTime(false),false),enabled)
             };
+            // Keep the slot stable, but never offer Resume during an interval.
+            if(m.canAdvance())controlIcons[1].setVisibility(View.INVISIBLE);
             for(MatchControlButton icon:controlIcons)controls.addView(icon,new LinearLayout.LayoutParams(0,-1,1));
             top.addView(controls,-1,dp(48));
             if(m.canConfigure())button("Match format · "+m.format()[0]+"x"+m.format()[1],this::configureFormat,!view.frozen&&(view.editable||view.connected&&view.ready));
