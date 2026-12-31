@@ -486,7 +486,7 @@ public final class MainActivity extends Activity {
         }
         setText(localTime,"Current local time "+new java.text.SimpleDateFormat("HH:mm:ss",Locale.UK).format(new Date()));
         setText(healthLine,healthText());
-        if(healthLine!=null)healthLine.setContentDescription(healthText()+" · "+(view.editable?"Editable":"Read only"));
+        if(healthLine!=null)healthLine.setContentDescription(healthText());
         setText(peerLine,peerText());
     }
     private String penaltyText(MatchState m){
