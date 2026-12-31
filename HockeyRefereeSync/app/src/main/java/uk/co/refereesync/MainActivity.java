@@ -682,6 +682,15 @@ public final class MainActivity extends Activity {
             long left=PenaltyDisplay.signedRemaining(m,e,duration,System.currentTimeMillis());
             if(PenaltyDisplay.visible(m,e,duration,System.currentTimeMillis())){
                 if(b.length()>0)b.append("\n");
+                int glyphStart=b.length();
+                b.append(e.kind.equals("GREEN")?"▲":e.kind.equals("YELLOW")?"■":"●");
+                int glyphEnd=b.length();
+                int glyphColor=e.kind.equals("GREEN")?0xff24b858:e.kind.equals("YELLOW")?0xffe6ad12:0xffed3948;
+                b.setSpan(new android.text.style.ForegroundColorSpan(glyphColor),glyphStart,glyphEnd,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                b.setSpan(new android.text.style.RelativeSizeSpan(0.85f),glyphStart,glyphEnd,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                b.append(" ");
                 int start=b.length();
                 b.append(MatchState.teamMark(e.team)).append(IncidentDetails.display(e.kind,e.target))
                     .append(" · ");
