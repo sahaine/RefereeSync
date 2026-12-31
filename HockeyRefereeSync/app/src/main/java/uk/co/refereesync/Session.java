@@ -175,10 +175,9 @@ public final class Session {
         state=f[1].isEmpty()?null:MatchState.decode(f[1],now);
         journal.clear();journal.addAll(journalDecode(f[2]));
         releasing=Boolean.parseBoolean(f[3]);quarantined=f.length>=6&&Boolean.parseBoolean(f[5]);recoveryHold=f.length>=7&&Boolean.parseBoolean(f[6]);frozen=releasing||quarantined||recoveryHold;
-        if(state!=null&&state.running){
-            long delta=Math.max(0,Math.min(86400000L,System.currentTimeMillis()-Long.parseLong(f[4])));
-            state.baseMs=Math.min(86400000L,state.baseMs+delta);state.anchorMs=now.getAsLong();
-        }
+        // The checkpoint contains elapsed time at the last durable save. Time
+        // while the process was dead is unknown; never invent match time.
+        if(state!=null)state.anchorMs=now.getAsLong();
         connected=false;ready=false;offerEpoch=0;revokeSent=false;pending=null;
         reviewIntent=f.length>=8&&!f[7].isEmpty()?Edit.decode(f[7]):null;
         if(reviewIntent!=null&&state!=null){
@@ -186,6 +185,24 @@ public final class Session {
         }
         peerConfirmedRevision=peerConfirmedEpoch=-1;
         notice=recoveryHold?"Recovery required; review local match":"Restored locally; reconnect to sync";
+    }
+    /** A restarted process cannot prove that its peer relinquished the lock. */
+    public void holdForRestart(){
+        if(state==null)return;
+        if(state.running){
+            state.toggleClock();state.revision++;
+            state.recordClock(state.revision,state.elapsed(),false,-1,Math.max(1,wall.getAsLong()));
+        }
+        recoveryHold=true;frozen=true;ready=false;
+        notice="Recovered match is paused. Review before continuing independently.";
+    }
+    public boolean canRecoverLocal(){
+        return recoveryHold&&!quarantined&&state!=null&&pending==null&&journal.isEmpty()&&
+            reviewIntent==null&&!releasing&&clockIntent==null;
+    }
+    public boolean releaseRecoveryForLocal(){
+        if(!canRecoverLocal())return false;
+        recoveryHold=false;frozen=false;return true;
     }
     public void connected(){
         connected=true;ready=false;offerEpoch=0;revokeSent=false;

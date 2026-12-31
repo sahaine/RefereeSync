@@ -368,10 +368,13 @@ public class PairTest extends Instrumentation {
     Intent svc=new Intent().setClassName(c.getPackageName(),"uk.co.refereesync.MatchService");
     if(!c.bindService(svc,conn,Context.BIND_AUTO_CREATE)||!bound.await(20,TimeUnit.SECONDS)||service==null)
       throw new Exception("cold service bind failed");
-    waitMs=15000;waitFor("cold start empty",()->empty());
+    waitMs=15000;waitFor("cold start preserves match",()->!empty());
     c.unbindService(conn);
     result.putString("result","PASS reset");finish(Activity.RESULT_OK,result);return;
    }
+   String requestedRole=args.getString("role");
+   if(!"field".equals(requestedRole))c.getSharedPreferences("ui",Context.MODE_PRIVATE)
+       .edit().putBoolean("showSubs",true).commit();
    Intent launch=new Intent().setClassName(c.getPackageName(),"uk.co.refereesync.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
    activity=startActivitySync(launch);
    Intent svc=new Intent().setClassName(c.getPackageName(),"uk.co.refereesync.MatchService").setAction("uk.co.refereesync.START");
@@ -387,8 +390,14 @@ public class PairTest extends Instrumentation {
    if(!bound.await(60,TimeUnit.SECONDS)||service==null)throw new Exception("bind failed");
    String role=args.getString("role");
    if("reset".equals(role)){
-    waitFor("cold start empty",()->empty());
+    waitFor("cold start preserves match",()->!empty());
     result.putString("result","PASS reset");finish(Activity.RESULT_OK,result);return;
+   }
+   if("seed-recovery".equals(role)){
+    engine(s->{call(s,"startNearbyHost",new Class[]{});Object session=get(s,"session");
+      call(session,"edit",new Class[]{String.class,String.class,String.class},"GOAL","A","");return null;});
+    waitFor("seed goal",()->score("A")==1);
+    result.putString("result","PASS seed-recovery");finish(Activity.RESULT_OK,result);return;
    }
    if("field".equals(role)){
     waitMs=30000;

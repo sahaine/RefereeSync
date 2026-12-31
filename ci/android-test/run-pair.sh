@@ -74,6 +74,8 @@ wait "$host" || true
 grep -E 'INSTRUMENTATION_(RESULT|CODE):| WIFI ' "$TMP/host" "$TMP/guest" | tr -d '\r' || true
 grep -q 'result=PASS host' "$TMP/host" && grep -q 'result=PASS guest' "$TMP/guest" || { echo "Two-device test failed"; exit 1; }
 echo "PASS: installed Android services paired and exchanged goals in both directions"
+# Isolate independent test scenarios without changing production recovery.
+for dev in emulator-5554 emulator-5556; do "$ADB" -s "$dev" shell pm clear uk.co.refereesync.prototype >/dev/null; done
 # Exercise the new short-code protocol on the installed apps. The emulator
 # networks may be isolated, so reuse the same verified TCP redirection.
 "$ADB" -s emulator-5554 shell am instrument -w -r -e role autohost uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/ah" 2>&1 & host=$!
@@ -93,6 +95,7 @@ b=$(sed -n 's/^INSTRUMENTATION_STATUS: linkCode=\([0-9]*\).*/\1/p' "$TMP/ag" | t
 grep -q 'result=PASS autohost' "$TMP/ah" && grep -q 'result=PASS autoguest' "$TMP/ag" || { echo "Automatic pairing failed"; exit 1; }
 unset pin a b
 echo "PASS: installed apps confirmed matching short codes and exchanged goals"
+for dev in emulator-5554 emulator-5556; do "$ADB" -s "$dev" shell pm clear uk.co.refereesync.prototype >/dev/null; done
 # Transport-independent handshake on the installed apps. The test injects a
 # loopback route because the two emulator radios do not share a real LAN.
 "$ADB" -s emulator-5554 emu redir add tcp:38943:38943
@@ -125,6 +128,7 @@ unset nearid a b
 echo "PASS: nearby link, same operator code and bidirectional goals"
 # Verify diagnostic controls are hidden from the operator screen.
 "$ADB" -s emulator-5554 shell am force-stop uk.co.refereesync.prototype
+"$ADB" -s emulator-5554 shell pm clear uk.co.refereesync.prototype >/dev/null
 timeout 60 "$ADB" -s emulator-5554 shell am instrument -w -r -e role field uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/field" 2>&1 || {
  grep -E '^INSTRUMENTATION_RESULT: result=' "$TMP/field" | cut -c1-350 || true
  echo "Diagnostics visibility test timed out"; exit 1;
@@ -134,6 +138,9 @@ grep -q 'result=PASS field' "$TMP/field" || {
  echo "Diagnostics visibility test failed"; exit 1;
 }
 echo "PASS: diagnostics controls hidden"
+# Seed a durable match on the host before testing actual process recovery.
+"$ADB" -s emulator-5554 shell am instrument -w -r -e role seed-recovery uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/seed" 2>&1
+grep -q 'result=PASS seed-recovery' "$TMP/seed" || { echo "Recovery seed failed"; exit 1; }
 for dev in emulator-5554 emulator-5556; do
  "$ADB" -s "$dev" shell am force-stop uk.co.refereesync.prototype
  timeout 55 "$ADB" -s "$dev" shell am instrument -w -r -e role reset uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/reset" 2>&1 || {
@@ -144,5 +151,5 @@ for dev in emulator-5554 emulator-5556; do
   grep -E '^INSTRUMENTATION_(RESULT: result=|STATUS: bindError=)' "$TMP/reset" | cut -c1-350 || true
   echo "Cold-start reset failed on $dev"; exit 1;
  }
- echo "PASS cold-start reset $dev"
+ echo "PASS cold-start recovery $dev"
 done

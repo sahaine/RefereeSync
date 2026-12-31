@@ -23,7 +23,9 @@ public final class MainActivity extends Activity {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private MatchService service;
     private MatchService.ViewState view;
-    private LinearLayout body;
+    private LinearLayout body,top;
+    private LinearLayout actionBanner;
+    private long bannerAt=-1;
     private TextView scoreLine,clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,healthLine,linkLine;
     private Button cornerTaken;
     private String penaltyStyle="";
@@ -522,13 +524,29 @@ public final class MainActivity extends Activity {
         }
         body.addView(row,rp);
     }
-    private void shareMatchLog(){
-        if(view==null||view.state==null)return;
-        String report=MatchLogExport.text(view.state,view.health,view.pending);
+    private void archivedMatches(){
+        MatchArchive archive=new MatchArchive(new java.io.File(getFilesDir(),"match-archive"));
+        java.io.File[] files=archive.list();
+        if(files.length==0){alert("No archived matches yet.");return;}
+        String[] names=new String[files.length];
+        for(int i=0;i<files.length;i++)names[i]=new java.text.SimpleDateFormat("dd MMM yyyy HH:mm",Locale.UK)
+            .format(new java.util.Date(files[i].lastModified()));
+        new AlertDialog.Builder(this).setTitle("Archived matches").setItems(names,(d,i)->{
+            try{MatchState saved=archive.read(files[i],SystemClock::elapsedRealtime);
+                shareReport(MatchLogExport.text(saved,"Archived",0));
+            }catch(Exception e){alert("This archive could not be read. It has not been deleted.");}
+        }).setNegativeButton("Close",null).show();
+    }
+    private void shareReport(String report){
         Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_SUBJECT,"RefereeSync match log").putExtra(Intent.EXTRA_TEXT,report);
         try{startActivity(Intent.createChooser(send,"Share match log"));}
         catch(ActivityNotFoundException e){alert("No app is available to share the match log.");}
+    }
+    private void shareMatchLog(){
+        if(view==null||view.state==null)return;
+        String report=MatchLogExport.text(view.state,view.health,view.pending);
+        shareReport(report);
     }
     private String periodText(MatchState m){
         return "Period "+m.period()+" / "+m.format()[0];
@@ -539,6 +557,7 @@ public final class MainActivity extends Activity {
         StringBuilder k=new StringBuilder().append(m==null?"none":m.session+":"+m.revision+":"+m.epoch+":"+m.running)
             .append("|").append(v.host).append(v.connected).append(v.ready).append(v.frozen).append(v.editable)
             .append(v.clockAvailable).append(v.canEndShared).append(v.pending).append(v.review).append(v.connectionRoute)
+            .append(v.recovery).append(v.canRecover).append(v.actionAt)
             .append(v.usingNearby).append(v.usingInternet).append(v.internetCode).append(v.reconnecting).append(v.confirmation).append(!v.code.isEmpty());
         if(advanced||v.usingNearby&&!v.connected)k.append(v.notice).append(v.transport);
         for(NearbyLink.Candidate c:v.nearbyPeers)k.append("|").append(c.key).append(":").append(c.label);
@@ -743,6 +762,15 @@ public final class MainActivity extends Activity {
             if(uiStarted)ui.post(this::showPendingScorer);
         });
         d.show();
+        // A compact, undimmed panel leaves match controls accessible outside it.
+        Window w=d.getWindow();
+        if(w!=null){
+            w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+            w.setGravity(Gravity.BOTTOM);
+            w.setLayout(-1,-2);
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
     }
     private AlertDialog subDialog;
     private EditText subOff,subOn;
@@ -777,15 +805,48 @@ public final class MainActivity extends Activity {
                 ()->run(MatchService::newJoin,false)),true);
         }
     }
+    private boolean showSubs(){return getSharedPreferences("ui",MODE_PRIVATE).getBoolean("showSubs",false);}
+    private boolean showShortCorners(){return getSharedPreferences("ui",MODE_PRIVATE).getBoolean("showShortCorners",true);}
+    private void optionSwitch(String title,String key,boolean fallback){
+        android.widget.Switch sw=new android.widget.Switch(this);sw.setText(title);
+        sw.setTextColor(navy);sw.setChecked(getSharedPreferences("ui",MODE_PRIVATE).getBoolean(key,fallback));
+        sw.setOnCheckedChangeListener((v,checked)->{
+            getSharedPreferences("ui",MODE_PRIVATE).edit().putBoolean(key,checked).apply();render();
+        });
+        body.addView(sw,-1,dp(48));
+    }
+    private void showActionBanner(){
+        if(view.actionText.isEmpty())return;
+        long age=SystemClock.elapsedRealtime()-view.actionAt;
+        if(age<0||age>=5000)return;
+        final long stamp=view.actionAt;bannerAt=stamp;
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(bg(0xffd8f3e3,8));row.setPadding(dp(8),0,dp(8),0);
+        TextView text=label("Recorded: "+view.actionText,15,navy,true);
+        text.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+        if(MatchPresentation.showUndo(view.actionId,view.editable,age)){
+            String id=view.actionId;
+            Button undo=makeButton("Undo",()->run(s->s.undoAction(id),false),true);
+            row.addView(undo,dp(76),dp(44));
+        }
+        actionBanner=row;top.addView(row,-1,-2);
+        ui.postDelayed(()->{if(actionBanner==row&&bannerAt==stamp)row.setVisibility(View.GONE);},5000-age);
+    }
     private void render(){
         if(isFinishing())return;
         renderedKey=uiKey(view);
         int old=scroll==null?0:scroll.getScrollY();
         if(scroll==null){
-            scroll=new ScrollView(this);scroll.setBackgroundColor(0xfff1f4f6);
-            body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(18),dp(16),dp(28));
-            scroll.addView(body);setContentView(scroll);
-        }else body.removeAllViews();
+            LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);
+            shell.setBackgroundColor(0xfff1f4f6);
+            top=new LinearLayout(this);top.setOrientation(LinearLayout.VERTICAL);
+            top.setPadding(dp(16),dp(6),dp(16),dp(4));shell.addView(top,-1,-2);
+            scroll=new ScrollView(this);scroll.setFillViewport(true);
+            body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(8),dp(16),dp(28));
+            scroll.addView(body);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(shell);
+        }else {body.removeAllViews();top.removeAllViews();}
+        actionBanner=null;
         scoreLine=clock=periodClock=penaltyClock=totalClock=breakClock=cornerClock=healthLine=linkLine=null;
         cornerTaken=null;
         LinearLayout heading=new LinearLayout(this);
@@ -797,9 +858,9 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 6.0",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 6.1",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
-        heading.addView(titles);body.addView(heading);
+        heading.addView(titles);if(view==null||view.state==null)body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
         if(fieldOpen)button("Go to physical guide",()->{
             if(fieldAnchor!=null)scroll.post(()->scroll.scrollTo(0,fieldAnchor.getTop()));
@@ -810,7 +871,11 @@ public final class MainActivity extends Activity {
         if(view.state==null)body.addView(new ConnectionBadge(this,view.connectionRoute,true));
         if(view.connected&&!view.ready)body.addView(label("Link syncing…",14,muted,false));
         if(view.connectionRoute==ConnectionRoute.OTHER)body.addView(label("Other transport linked",14,muted,false));
-        if((view.usingNearby||view.usingInternet)&&!view.connected)body.addView(label(view.notice,14,muted,false));
+        if((view.usingNearby||view.usingInternet)&&!view.connected){
+            body.addView(label(view.notice,14,muted,false));
+            if(view.notice.contains("Location unavailable"))
+                button("Retry location discovery",()->run(MatchService::refreshDiscovery,true),true);
+        }
         MatchState m=view.state;
         if(m!=null){
             boolean enabled=view.review.isEmpty()&&(view.editable||(view.connected&&view.ready&&!view.frozen));
@@ -828,8 +893,10 @@ public final class MainActivity extends Activity {
             healthLine.setSingleLine(true);healthLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,-2,1);hp.leftMargin=dp(3);
             roleRow.addView(healthLine,hp);
-            body.addView(roleRow);
-            gap(10);
+            top.addView(roleRow);
+            TextView connection=label(MatchPresentation.status(view.connected,view.ready,view.recovery,view.health),14,view.connected&&view.ready?navy:0xff9c4510,true);
+            connection.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);top.addView(connection);
+            top.addView(new View(this),-1,dp(6));
             LinearLayout scoreboard=new LinearLayout(this);scoreboard.setOrientation(LinearLayout.HORIZONTAL);
             scoreboard.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout scoreColumn=new LinearLayout(this);scoreColumn.setOrientation(LinearLayout.HORIZONTAL);
@@ -856,8 +923,16 @@ public final class MainActivity extends Activity {
             clock.setGravity(Gravity.END);timeColumn.addView(clock,-1,-2);
             scoreboard.addView(scoreColumn,new LinearLayout.LayoutParams(0,-2,1));
             scoreboard.addView(timeColumn,new LinearLayout.LayoutParams(0,-2,1));
-            body.addView(scoreboard);
-            totalClock=label("",13,muted,false);body.addView(totalClock);
+            top.addView(scoreboard);
+            totalClock=label("",13,muted,false);top.addView(totalClock);
+            if(view.recovery){
+                top.addView(label("Match recovered and paused. Check the log before continuing.",15,orange,true));
+                if(view.canRecover)top.addView(makeButton("Continue recovered match independently",()->
+                    confirm("Continue independently?","The other phone may still be editing. This creates an independent copy on this phone.",
+                    ()->run(MatchService::recoverIndependent,false)),true),-1,dp(48));
+                else top.addView(label("Unresolved or damaged data. Share the match log before ending.",14,orange,false));
+            }
+            showActionBanner();
             if(m.canAdvance()){breakClock=label("",30,orange,true);body.addView(breakClock);}
             CharSequence penalties=penaltyText(m);
             penaltyClock=label("",21,muted,false);penaltyClock.setText(penalties);penaltyClock.setTag(penaltyStyle);
@@ -879,7 +954,7 @@ public final class MainActivity extends Activity {
                 button("Dismiss unrecorded tap",()->confirm("Dismiss tap?","This removes the saved unrecorded intent.",()->run(s->s.session.discardReview(),false)),true);
             }
             if(view.pending>0)body.addView(label(view.pending+" pending edit(s)",14,orange,true));
-            button(m.clockButtonLabel(),()->run(s->s.session.toggleClock(),false),view.clockAvailable);
+            top.addView(makeButton(m.clockButtonLabel(),()->run(s->s.session.toggleClock(),false),view.clockAvailable),-1,dp(48));
             if(m.canConfigure())button("Match format · "+m.format()[0]+"x"+m.format()[1],this::configureFormat,!view.frozen&&(view.editable||view.connected&&view.ready));
             if(m.canAdvance())button("Next period",()->run(s->s.session.edit("PERIOD","A",Integer.toString(m.period()+1)),false),
                 !view.frozen&&(view.editable||view.connected&&view.ready));
@@ -889,8 +964,8 @@ public final class MainActivity extends Activity {
             teamHeader();
             for(String kind:new String[]{"GOAL","GREEN","YELLOW","RED"})
                 teamButtons(kind,team->quickIncident(kind,team),enabled);
-            teamButtons("Short corner",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
-            teamButtons("Sub",this::substitution,enabled);
+            if(showShortCorners())teamButtons("Short corner",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
+            if(showSubs())teamButtons("Sub",this::substitution,enabled);
             endMatchButton();
             if(!view.independent)
                 button("Work independently",()->confirm("Work independently?",
@@ -920,7 +995,16 @@ public final class MainActivity extends Activity {
             body.addView(label("Compare the linking code on both phones, then accept on both.",13,muted,false));
         }
         gap(12);button(optionsOpen?"Hide options":"Options",()->{optionsOpen=!optionsOpen;render();},true);
-        if(optionsOpen)button("Player details timeout · "+playerPromptSeconds()+"s",this::configurePlayerPrompt,true);
+        button("Archived matches",this::archivedMatches,true);
+        if(optionsOpen){
+            optionSwitch("Show Subs","showSubs",false);
+            optionSwitch("Show Short Corners","showShortCorners",true);
+            optionSwitch("Action notifications","actionNotifications",false);
+            button("Close screen (keep match running)",()->confirm("Close screen?",
+                "The match service will keep running. Return from the app notification.",
+                ()->finish()),true);
+            button("Player details timeout · "+playerPromptSeconds()+"s",this::configurePlayerPrompt,true);
+        }
         if(!view.independent){
             gap(12);button(advanced?"Hide advanced connection options":"Advanced connection options",()->{advanced=!advanced;render();},true);
         }

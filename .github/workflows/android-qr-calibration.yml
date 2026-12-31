@@ -2,7 +2,7 @@ name: Android camera QR calibration
 on:
   workflow_dispatch:
   push:
-    branches: [main, pending-timer-labels, pending-goal-taps]
+    branches: [main, pending-timer-labels, pending-goal-taps, hardening-review]
 permissions:
   contents: read
 jobs:

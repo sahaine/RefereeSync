@@ -76,3 +76,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/p
 java -cp build/protocol-test RapidGoalTest
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/PlayerPromptPolicy.java" tests/PlayerPromptPolicyTest.java
 java -cp build/protocol-test PlayerPromptPolicyTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/MatchArchive.java" tests/RestartRecoveryTest.java
+java -cp build/protocol-test uk.co.refereesync.RestartRecoveryTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/MatchPresentation.java" tests/MatchPresentationTest.java
+java -cp build/protocol-test MatchPresentationTest

@@ -40,10 +40,11 @@ public final class MatchService extends Service implements MatchTransport.Listen
     public static final class ViewState {
         public final MatchState state;
         final ConnectionRoute connectionRoute;
-        final boolean clockAvailable,canEndShared,independent,canIndependent;
+        final boolean clockAvailable,canEndShared,independent,canIndependent,recovery,canRecover;
         public final boolean host,connected,ready,frozen,editable,simulation,usingWifi,reconnecting,usingNearby,usingInternet;
         public final int pending,queueDepth;public final long rttMs,queueHighWater,queueMaxAgeMs,peerConfirmedRevision;
-        public final String notice,health,transport,code,addresses,review,confirmation,internetCode;
+        public final String notice,health,transport,code,addresses,review,confirmation,internetCode,actionText,actionId;
+        public final long actionAt;
         public final java.util.List<LanDiscovery.Peer> peers;
         public final java.util.List<NearbyLink.Candidate> nearbyPeers;
         ViewState(MatchService s){
@@ -53,6 +54,8 @@ public final class MatchService extends Service implements MatchTransport.Listen
             review=m==null||m.reviewIntent()==null?"":m.reviewIntent().kind+" · "+MatchState.teamMark(m.reviewIntent().team);
             clockAvailable=m!=null&&m.clockAvailable();canEndShared=m!=null&&m.canEndShared();
             independent=s.independentMode;canIndependent=m!=null&&m.state!=null&&!m.hasUnresolvedWork();
+            recovery=m!=null&&m.syncHealth().equals("Recovery required");
+            canRecover=m!=null&&m.canRecoverLocal();
             host=m!=null&&m.host;connected=m!=null&&m.connected;ready=m!=null&&m.ready;
             frozen=m==null||m.frozen;editable=m!=null&&m.canEdit()&&m.reviewIntent()==null;pending=m==null?0:m.pendingCount();
             notice=!s.fatal.isEmpty()?s.fatal:m==null?"Starting":m.notice;
@@ -85,7 +88,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
             Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,"match"):new Notification.Builder(this);
             Notification n=b.setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("RefereeSync match active")
                 .setContentText("Open match controls or stop the connection").setContentIntent(open)
-                .setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop connection",end).build()).build();
+                .setOngoing(true).addAction(new Notification.Action.Builder(null,"Open match controls",open).build()).build();
             if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION,n,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
             else startForeground(NOTIFICATION,n);
             foreground=true;
@@ -168,6 +171,14 @@ public final class MatchService extends Service implements MatchTransport.Listen
         }catch(RuntimeException e){DiagLog.w("INTEGRATION","snapshot observer failed cause="+e.getClass().getSimpleName());}
     }
     private final MatchAlerts alerts=new MatchAlerts();
+    private String actionText="",actionId="";
+    private long actionAt;
+    void undoAction(String id){
+        if(session.state==null||id.isEmpty())return;
+        MatchState.Edit last=null;for(MatchState.Edit e:session.state.incidents().values())last=e;
+        if(last==null||!last.id.equals(id)){session.notice="A newer event exists; use Undo last event";return;}
+        session.edit("REMOVE",last.team,last.id);
+    }
     private void notifyAction(String message){
         if(message.isEmpty())return;
         ui.post(()->{
@@ -191,7 +202,16 @@ public final class MatchService extends Service implements MatchTransport.Listen
     }
     private String lastSignature="";
     private void publish(){
-        notifyAction(alerts.update(session==null?null:session.state));
+        MatchState st=session==null?null:session.state;
+        String alert=alerts.update(st);
+        if(!alert.isEmpty()){
+            actionText=alert;actionAt=SystemClock.elapsedRealtime();actionId="";
+            if(st!=null&&!st.log.isEmpty()){
+                MatchState.Edit last=st.log.get(st.log.size()-1);
+                if(st.incidents().containsKey(last.id))actionId=last.id;
+            }
+            if(getSharedPreferences("ui",MODE_PRIVATE).getBoolean("actionNotifications",false))notifyAction(alert);
+        }else if(st==null){actionText="";actionId="";actionAt=0;}
         publishProjection();
         String sig=signature();if(sig.equals(lastSignature))return;lastSignature=sig;
         ViewState v=new ViewState(this);latest.set(v);lastHealth=v.health;lastCode=v.code;
@@ -210,28 +230,13 @@ public final class MatchService extends Service implements MatchTransport.Listen
             publish();
         });
     }
-    private void clearPrototypeMatch(){
-        for(String name:new String[]{"journal-v1","match-store"}){
-            File dir=new File(getFilesDir(),name);
-            if(dir.exists()){
-                File[] entries=dir.listFiles();
-                if(entries==null)throw new IllegalStateException("Cannot reset prototype storage");
-                for(File entry:entries)if(!entry.delete())throw new IllegalStateException("Cannot reset prototype storage");
-                if(!dir.delete())throw new IllegalStateException("Cannot reset prototype storage");
-            }
-        }
-        getSharedPreferences("match",MODE_PRIVATE).edit().clear().commit();
-        PairingPhotoProvider.file(this).delete();
-        DiagLog.i("APP","prototype cold start: match state cleared");
-    }
     private void initialize(){
         DiagLog.init(this);prefs=getSharedPreferences("match",MODE_PRIVATE);
         fieldPrefs=getSharedPreferences("field-test",MODE_PRIVATE);
         fieldRun.restore(fieldPrefs.getString("state",""));
-        // Lab prototype: a newly created service starts a fresh match.
-        // An already-running foreground service keeps its active match.
+        // Never delete the durable journal on service creation.
         independentMode=prefs.getBoolean("keepIndependent",false);
-        if(!independentMode)clearPrototypeMatch();
+
         journal=new JournalStore(new File(getFilesDir(),"journal-v1"));
         bluetooth=BluetoothAdapter.getDefaultAdapter()==null?null:new BluetoothLink(BluetoothAdapter.getDefaultAdapter(),this,engine);
         wifi=new WifiLink(this,this,engine);nearby=new NearbyLink(this,engine,this);internet=new InternetLink(engine,this);active=null;
@@ -246,7 +251,9 @@ public final class MatchService extends Service implements MatchTransport.Listen
             if(saved!=null&&!saved.isEmpty()){
                 session=make(Wire.unpack(saved)[0].equals("H"));session.restore(saved);
                 if(fallback)session.holdForRecovery();
-                if(loaded==null)journal.save(session.save());
+                else if(session.state!=null&&!independentMode)session.holdForRestart();
+                else if(session.state!=null&&session.state.running)session.holdForRestart();
+                if(!fallback)journal.save(session.save());
             }
         }catch(Exception e){fatal="Saved match needs manual recovery. Files preserved.";DiagLog.e("STORE","restore failed");}
         if(session==null)session=make(false);
@@ -352,6 +359,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         if(outage!=null)outage.reset();if(active!=null)active.stop();session.disconnected();
     }
     void newHost(boolean useWifi){
+        archiveCurrent();
         independentMode=false;prefs.edit().remove("keepIndependent").commit();
         if(!fatal.isEmpty())return;
         stopLink();session=make(true);prefs.edit().remove("peer").apply();
@@ -360,6 +368,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         session.notice="Listening";if(useWifi)wifi.listen();else bluetooth.listen();
     }
     void newAutoHost(){
+        archiveCurrent();
         independentMode=false;prefs.edit().remove("keepIndependent").commit();
         if(!fatal.isEmpty())return;
         stopLink();session=make(true);prefs.edit().remove("peer").apply();
@@ -381,6 +390,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         else if(wifi!=null)wifi.confirmPair(yes);
     }
     void startNearbyHost(){
+        archiveCurrent();
         independentMode=false;prefs.edit().remove("keepIndependent").commit();
         if(!fatal.isEmpty())return;
         stopLink();session=make(true);prefs.edit().remove("peer").apply();
@@ -393,6 +403,9 @@ public final class MatchService extends Service implements MatchTransport.Listen
     void joinInternet(String code){
         if(independentMode||!fatal.isEmpty()||session.state!=null||!code.matches("[A-F0-9]{32}"))return;
         stopLink();active=internet;session.notice="Connecting to internet room";internet.join(code);
+    }
+    void refreshDiscovery(){
+        if(active==nearby&&nearby!=null)nearby.refreshLocation();
     }
     void findNearby(){
         if(session.host)return;
@@ -411,6 +424,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         if(session.host||bluetooth==null)return;stopLink();active=bluetooth;session.notice="Connecting";retryDevice=d;bluetooth.connect(d);
     }
     void newJoin(){
+        archiveCurrent();
         independentMode=false;prefs.edit().remove("keepIndependent").commit();
         stopLink();session=make(false);prefs.edit().remove("peer").apply();save();
     }
@@ -419,6 +433,15 @@ public final class MatchService extends Service implements MatchTransport.Listen
         ui.post(()->{stopForeground(STOP_FOREGROUND_REMOVE);foreground=false;stopSelf();});
     }
     void simulate(int seconds){if(outage!=null&&session.connected&&session.ready)outage.begin(seconds);}
+    private void archiveCurrent(){
+        if(session==null||session.state==null)return;
+        try{new MatchArchive(new File(getFilesDir(),"match-archive")).save(session.state);}
+        catch(Exception e){session.notice="Could not archive match; end cancelled";throw new IllegalStateException(e);}
+    }
+    void recoverIndependent(){
+        if(!session.releaseRecoveryForLocal()){session.notice="Recovery needs review; export the match before continuing";return;}
+        independent();
+    }
     void independent(){
         if(session.state==null)return;
         if(session.hasUnresolvedWork()){session.notice="Resolve pending changes before working independently";return;}
