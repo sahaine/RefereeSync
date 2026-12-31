@@ -680,7 +680,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 4.9",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 5.0",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -718,23 +718,23 @@ public final class MainActivity extends Activity {
             scoreColumn.setGravity(Gravity.BOTTOM);
             for(String team:new String[]{"A","B"}){
                 if(team.equals("B")){
-                    TextView colon=label(":",38,navy,true);colon.setGravity(Gravity.CENTER);
+                    TextView colon=label(":",52,navy,true);colon.setGravity(Gravity.CENTER);
                     scoreColumn.addView(colon,new LinearLayout.LayoutParams(dp(14),-2));
                 }
                 LinearLayout side=new LinearLayout(this);side.setOrientation(LinearLayout.VERTICAL);
                 TextView title=label(team.equals("A")?"HOME":"AWAY",12,muted,true);
                 title.setGravity(Gravity.CENTER);side.addView(title,-1,-2);
-                TextView digits=label(String.format(Locale.UK,"%d",m.score(team)),38,navy,true);
+                TextView digits=label(String.format(Locale.UK,"%d",m.score(team)),52,navy,true);
                 digits.setGravity(Gravity.CENTER);digits.setSingleLine(true);
-                digits.setAutoSizeTextTypeUniformWithConfiguration(20,38,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+                digits.setAutoSizeTextTypeUniformWithConfiguration(24,52,1,android.util.TypedValue.COMPLEX_UNIT_SP);
                 side.addView(digits,-1,-2);if(team.equals("A"))scoreLine=digits;
                 scoreColumn.addView(side,new LinearLayout.LayoutParams(0,-2,1));
             }
             LinearLayout timeColumn=new LinearLayout(this);timeColumn.setOrientation(LinearLayout.VERTICAL);
             timeColumn.setGravity(Gravity.END);
-            periodClock=label(periodText(m),13,muted,true);timeColumn.addView(periodClock);
-            clock=label("",40,navy,true);clock.setSingleLine(true);
-            clock.setAutoSizeTextTypeUniformWithConfiguration(20,40,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            periodClock=label(periodText(m),13,muted,true);periodClock.setGravity(Gravity.END);timeColumn.addView(periodClock,-1,-2);
+            clock=label("",52,navy,true);clock.setSingleLine(true);
+            clock.setAutoSizeTextTypeUniformWithConfiguration(24,52,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             clock.setGravity(Gravity.END);timeColumn.addView(clock,-1,-2);
             scoreboard.addView(scoreColumn,new LinearLayout.LayoutParams(0,-2,1));
             scoreboard.addView(timeColumn,new LinearLayout.LayoutParams(0,-2,1));
