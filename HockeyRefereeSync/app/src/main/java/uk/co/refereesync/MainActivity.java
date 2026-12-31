@@ -423,9 +423,9 @@ public final class MainActivity extends Activity {
             if(team.equals("B"))p.leftMargin=dp(6);
             Button b=makeButton(title+" · "+(team.equals("A")?"Home":"Away"),()->action.accept(team),enabled);
             if(enabled){
-                int color=title.equals("GREEN")?0xffa7e3b1:title.equals("YELLOW")?0xffffe69a:
+                int color=title.equals("GOAL")?0xff1565c0:title.equals("GREEN")?0xffa7e3b1:title.equals("YELLOW")?0xffffe69a:
                     title.equals("RED")?0xfff5a6a6:0;
-                if(color!=0){b.setBackground(bg(color,10));b.setTextColor(navy);}
+                if(color!=0){b.setBackground(bg(color,10));b.setTextColor(title.equals("GOAL")?Color.WHITE:navy);}
             }
             row.addView(b,p);
         }
@@ -659,7 +659,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 4.0",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 4.1",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
