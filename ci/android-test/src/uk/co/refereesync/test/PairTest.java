@@ -107,8 +107,9 @@ public class PairTest extends Instrumentation {
    if(!(health instanceof TextView)||!((TextView)health).getText().toString().startsWith("Sync:"))
      throw new Exception("Sync status missing");
    View badgeParent=(View)((TextView)health).getParent();
-   if(!(badgeParent instanceof ViewGroup)||((ViewGroup)badgeParent).getChildCount()!=2||
-      ((ViewGroup)badgeParent).getChildAt(1)!=health)
+   if(!(badgeParent instanceof ViewGroup)||((ViewGroup)badgeParent).getChildCount()!=3||
+      ((ViewGroup)badgeParent).getChildAt(2)!=health||
+      !hasDescription(((ViewGroup)badgeParent).getChildAt(1),"Wi-Fi active match connection"))
      throw new Exception("Sync status not beside role badge");
    String[] cards={"GREEN","YELLOW","RED"};int[] colors={0xffa7e3b1,0xffffe69a,0xfff5a6a6};
    for(int i=0;i<cards.length;i++)for(String team:new String[]{"Home","Away"}){
@@ -117,6 +118,8 @@ public class PairTest extends Instrumentation {
        ((android.graphics.drawable.GradientDrawable)card.getBackground()).getColor().getDefaultColor()!=colors[i])
       throw new Exception("Card colour missing: "+cards[i]);
    }
+   if(button(root,"Corner re-award · Home")!=null||button(root,"Corner re-award · Away")!=null)
+    throw new Exception("Corner re-award option should be hidden");
    Button undo=button(root,"Undo last event"),goal=button(root,"GOAL · Home");
    if(undo==null||goal==null)throw new Exception("Event controls missing");
    ViewGroup parent=(ViewGroup)undo.getParent();

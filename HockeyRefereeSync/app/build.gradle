@@ -6,8 +6,8 @@ android {
         applicationId 'uk.co.refereesync.prototype'
         minSdk 26
         targetSdk 35
-        versionCode 38
-        versionName '3.8-team-labels'
+        versionCode 39
+        versionName '3.9-compact-status'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

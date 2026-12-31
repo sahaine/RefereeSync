@@ -16,9 +16,12 @@ import android.graphics.Typeface;
 final class ConnectionBadge extends LinearLayout {
     private final Context context;
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
-    ConnectionBadge(Context c, ConnectionRoute route) {
-        super(c); context=c; setOrientation(HORIZONTAL);
-        setPadding(0,dp(5),0,dp(4));
+    private final boolean compact;
+    ConnectionBadge(Context c, ConnectionRoute route){this(c,route,false);}
+    ConnectionBadge(Context c, ConnectionRoute route,boolean compact) {
+        super(c); context=c;this.compact=compact;setOrientation(HORIZONTAL);
+        setGravity(android.view.Gravity.CENTER_VERTICAL);
+        setPadding(0,compact?0:dp(5),0,compact?0:dp(4));
         addBadge(true, route==ConnectionRoute.WIFI);
         addBadge(false, route==ConnectionRoute.BLUETOOTH);
     }
@@ -28,17 +31,21 @@ final class ConnectionBadge extends LinearLayout {
         pill.setGravity(android.view.Gravity.CENTER_VERTICAL);
         GradientDrawable bg=new GradientDrawable();
         bg.setColor(active?0xffd8f3e3:0xffe1e7eb); bg.setCornerRadius(dp(18));
-        pill.setBackground(bg);pill.setPadding(dp(8),dp(3),dp(10),dp(3));
+        pill.setBackground(bg);
+        if(compact)pill.setPadding(dp(3),dp(3),dp(3),dp(3));
+        else pill.setPadding(dp(8),dp(3),dp(10),dp(3));
         pill.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         pill.setContentDescription((wifi?"Wi-Fi":"Bluetooth")+(active?" active match connection":" not carrying match"));
         Glyph icon=new Glyph(context,wifi,active,ink);
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        pill.addView(icon,dp(22),dp(22));
-        TextView text=new TextView(context);text.setText((wifi?"Wi-Fi":"Bluetooth")+(active?" · Active":""));
-        text.setTextSize(13);text.setTextColor(ink);text.setTypeface(Typeface.DEFAULT,active?Typeface.BOLD:Typeface.NORMAL);
-        text.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2,-2);tp.leftMargin=dp(4);pill.addView(text,tp);
-        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-2,-2);pp.rightMargin=dp(8);addView(pill,pp);
+        pill.addView(icon,dp(compact?18:22),dp(compact?18:22));
+        if(!compact){
+            TextView text=new TextView(context);text.setText((wifi?"Wi-Fi":"Bluetooth")+(active?" · Active":""));
+            text.setTextSize(13);text.setTextColor(ink);text.setTypeface(Typeface.DEFAULT,active?Typeface.BOLD:Typeface.NORMAL);
+            text.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2,-2);tp.leftMargin=dp(4);pill.addView(text,tp);
+        }
+        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-2,-2);pp.rightMargin=dp(compact?3:8);addView(pill,pp);
     }
     private static final class Glyph extends View {
         final boolean wifi,active; final int ink;

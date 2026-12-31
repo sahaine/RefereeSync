@@ -18,8 +18,8 @@ final class RoleBadge extends LinearLayout {
         bg.setColor(master?0xffffe3c5:0xffe1e7eb);setBackground(bg);
         setPadding(dp(8),dp(3),dp(10),dp(3));
         int ink=master?0xff85420b:0xff506474;
-        String title=(linked?"":"Last confirmed · ")+(master?"Master":"Slave");
-        setContentDescription(title+(master?", holds event edit control":", does not hold event edit control"));
+        String title=master?"Master":"Slave";
+        setContentDescription((linked?"":"Last confirmed · ")+title+(master?", holds event edit control":", does not hold event edit control"));
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         View icon=new RoleIcon(c,master,ink);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(icon,dp(22),dp(22));

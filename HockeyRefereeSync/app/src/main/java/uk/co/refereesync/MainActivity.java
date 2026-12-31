@@ -460,11 +460,11 @@ public final class MainActivity extends Activity {
         return (view.connected?"● Linked":"○ Not linked")+(advanced?" · "+view.transport+" · "+view.notice:"");
     }
     private String healthText(){
-        return "Sync: "+view.health+" · Revision "+view.state.revision+" · "+(view.editable?"Editable":"Read only");
+        return "Sync: "+view.health+" · Rev "+view.state.revision;
     }
     private String peerText(){
         return view.peerConfirmedRevision<0?"Other phone: awaiting confirmation":
-            "Other phone confirmed revision "+view.peerConfirmedRevision;
+            "Other phone confirmed rev "+view.peerConfirmedRevision;
     }
     private void updateLiveLabels(){
         if(view==null)return;
@@ -485,7 +485,9 @@ public final class MainActivity extends Activity {
                 (CornerDetails.duration(corner.target)==0?"Re-award":left>0?"Preparation "+format((left+999)/1000*1000):"Preparation time elapsed"));
         }
         setText(localTime,"Current local time "+new java.text.SimpleDateFormat("HH:mm:ss",Locale.UK).format(new Date()));
-        setText(healthLine,healthText());setText(peerLine,peerText());
+        setText(healthLine,healthText());
+        if(healthLine!=null)healthLine.setContentDescription(healthText()+" · "+(view.editable?"Editable":"Read only"));
+        setText(peerLine,peerText());
     }
     private String penaltyText(MatchState m){
         StringBuilder b=new StringBuilder();long elapsed=m.elapsed();
@@ -646,15 +648,17 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 3.8",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 3.9",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
         if(fieldOpen)button("Go to physical guide",()->{
             if(fieldAnchor!=null)scroll.post(()->scroll.scrollTo(0,fieldAnchor.getTop()));
         },true);
-        linkLine=label(linkText(),14,muted,false);body.addView(linkLine);
-        body.addView(new ConnectionBadge(this,view.connectionRoute));
+        if(view.state==null||advanced){
+            linkLine=label(linkText(),14,muted,false);body.addView(linkLine);
+        }
+        if(view.state==null)body.addView(new ConnectionBadge(this,view.connectionRoute,true));
         if(view.connected&&!view.ready)body.addView(label("Link syncing…",14,muted,false));
         if(view.connectionRoute==ConnectionRoute.OTHER)body.addView(label("Other transport linked",14,muted,false));
         if(view.usingNearby&&!view.connected)body.addView(label(view.notice,14,muted,false));
@@ -666,8 +670,11 @@ public final class MainActivity extends Activity {
             roleRow.setOrientation(LinearLayout.HORIZONTAL);roleRow.setGravity(Gravity.CENTER_VERTICAL);
             roleRow.setPadding(0,dp(3),0,dp(3));
             roleRow.addView(new RoleBadge(this,master,view.connected&&view.ready));
-            healthLine=label(healthText(),15,muted,true);
-            LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,-2,1);hp.leftMargin=dp(8);
+            LinearLayout.LayoutParams icons=new LinearLayout.LayoutParams(-2,-2);icons.leftMargin=dp(5);
+            roleRow.addView(new ConnectionBadge(this,view.connectionRoute,true),icons);
+            healthLine=label(healthText(),12,muted,true);
+            healthLine.setSingleLine(true);healthLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,-2,1);hp.leftMargin=dp(3);
             roleRow.addView(healthLine,hp);
             body.addView(roleRow);
             peerLine=label(peerText(),14,muted,false);body.addView(peerLine);
