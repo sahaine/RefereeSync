@@ -85,7 +85,7 @@ public class PairTest extends Instrumentation {
     boolean expired=!target.isEmpty()&&System.currentTimeMillis()-Long.parseLong(target.split(":")[1])>=40000;
     boolean correct=countdown!=null&&(expired?countdown.getVisibility()==View.GONE:
         countdown.getVisibility()==View.VISIBLE&&countdown.getText().toString().contains("Short corner"));
-    ok.set(correct&&hasText(root,team+" Short awarded")&&hasText(root,"Clock Time")&&hasText(root,"Period Time"));
+    ok.set(correct&&hasText(root,team+" Short awarded")&&hasText(root,"Clock Time")&&hasText(root,"Match Time")&&!hasText(root,"Period Time"));
    }catch(Exception ignored){}});
    if(!ok.get())Thread.sleep(250);
   }

@@ -31,7 +31,7 @@ public final class TimelineCornerTest {
   check(entries.get(3).wall==1700000012000L&&entries.get(3).match==12000&&entries.get(3).periodTime==12000,"three clocks");
   MatchState decoded=MatchState.decode(Wire.unpack(PacketCodec.decode(PacketCodec.encode(Wire.pack("STATE",h.state.encode()))))[1],()->mono[0]);
   check(MatchLogExport.timeline(decoded).get(3).wall==entries.get(3).wall,"snapshot wall time");
-  check(MatchLogExport.text(decoded,"Synced",0).contains("Clock Time | Match Time | Period Time | Action"),"shared columns");
+  check(MatchLogExport.text(decoded,"Synced",0).contains("Clock Time | Match Time | Action"),"shared columns");
   h.edit("REMOVE","B",h.state.activeCorner().id);ClockHistoryTest.pump(h,c,hc,ch);
   check(h.state.activeCorner()==null,"undo does not restart ended corner");
   check(CornerDetails.remaining(corner.target,wall[0]+60000)==0,"countdown clamps");

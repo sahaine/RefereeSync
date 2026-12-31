@@ -64,7 +64,7 @@ public final class MatchLogExport {
             this.wall=wall;this.match=match;this.period=period;this.periodTime=periodTime;this.action=action;
         }
         public String line(){
-            return clockTime(wall)+" | "+time(match)+" | P"+period+" "+time(periodTime)+" | "+action;
+            return clockTime(wall)+" | "+time(match)+" | "+action;
         }
     }
     private static Entry entry(MatchState m,long wall,long at,String action){
@@ -122,7 +122,7 @@ public final class MatchLogExport {
             .append(" / ").append(m.format()[0]).append(" (").append(m.format()[1]).append(" min)\n");
         b.append("Shared at (local): ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss z",Locale.UK).format(new Date())).append("\n");
         b.append("Sync: ").append(sync).append("; pending changes: ").append(pending).append("\n");
-        b.append("\nClock Time | Match Time | Period Time | Action\n");
+        b.append("\nClock Time | Match Time | Action\n");
         if(m.clockEventsDropped>0)b.append("Older clock entries omitted: ").append(m.clockEventsDropped).append("\n");
         List<Entry> entries=timeline(m);
         if(entries.isEmpty())b.append("No events recorded\n");

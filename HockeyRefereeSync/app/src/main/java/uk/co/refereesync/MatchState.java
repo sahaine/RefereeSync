@@ -214,7 +214,8 @@ public final class MatchState {
             long start=periodEnd()-(long)format()[1]*60000L;
             baseMs=Math.max(start,Math.min(periodEnd(),elapsed()+(e.target.equals("+10")?-10000:10000)));
             anchorMs=now.getAsLong();
-            if(baseMs>=periodEnd()){running=false;startBreakIfNeeded();}
+            if(baseMs<periodEnd()){breakAnchor=-1;breakBase=0;}
+            else {running=false;startBreakIfNeeded();}
         }
         log.add(e);
         if(e.kind.equals("PERIOD")){breakAnchor=-1;breakBase=0;}

@@ -11,14 +11,28 @@ public final class PenaltyDisplay {
     }
     /** Wall time at which a match-clock threshold was first reached, or 0
      * if the retained history cannot establish it. */
-    public static long finishedWall(MatchState state,long end){
-        for(int i=0;i<state.clockEvents.size();i++){
-            MatchState.ClockEvent start=state.clockEvents.get(i);
-            MatchState.ClockEvent next=i+1<state.clockEvents.size()?state.clockEvents.get(i+1):null;
-            if(start.running&&start.at<=end&&(next==null||next.at>=end)&&start.wallAt>0)
-                return start.wallAt+(end-start.at);
+    private static final class Point {
+        final long wall,before,after;final Boolean running;
+        Point(long wall,long before,long after,Boolean running){
+            this.wall=wall;this.before=before;this.after=after;this.running=running;
         }
-        return 0;
+    }
+    public static long finishedWall(MatchState state,long end){
+        java.util.ArrayList<Point> points=new java.util.ArrayList<>();
+        for(MatchState.ClockEvent e:state.clockEvents)if(e.wallAt>0)
+            points.add(new Point(e.wallAt,e.at,e.at,e.running));
+        for(MatchState.Edit e:state.log)if(e.kind.equals("ADJUST")&&e.wallAt>0)
+            points.add(new Point(e.wallAt,e.at,e.at+(e.target.equals("+10")?-10000:10000),null));
+        points.sort(java.util.Comparator.comparingLong(p->p.wall));
+        long lastWall=0,lastAt=0,finished=0;boolean running=false;
+        for(Point p:points){
+            if(running&&lastAt<=end&&p.before>=end)finished=lastWall+end-lastAt;
+            if(p.after<end)finished=0;
+            else if(p.before<end&&p.after>=end)finished=p.wall;
+            lastWall=p.wall;lastAt=p.after;if(p.running!=null)running=p.running;
+        }
+        if(running&&lastAt<=end)finished=lastWall+end-lastAt;
+        return finished;
     }
     public static boolean visible(MatchState state,MatchState.Edit event,long duration,long wallNow){
         if(duration<=0)return false;

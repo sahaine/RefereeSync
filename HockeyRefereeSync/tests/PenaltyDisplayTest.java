@@ -25,6 +25,11 @@ public final class PenaltyDisplayTest {
   check(PenaltyDisplay.visible(old,e,30000,9999999),"legacy match-time fallback");
   old.baseMs=151000;
   check(!PenaltyDisplay.visible(old,e,30000,9999999),"legacy fallback expires");
+  MatchState adjusted=new MatchState(()->mono[0]);
+  adjusted.recordClock(1,0,true,-1,1000000);adjusted.running=true;adjusted.anchorMs=0;
+  mono[0]=20000;
+  adjusted.apply(new MatchState.Edit("adjust","ADJUST","A","+10",20000,1020000));
+  check(PenaltyDisplay.finishedWall(adjusted,30000)==1040000,"adjusted finish time");
   System.out.println("PASS completed penalty visibility, pause and boundary");
  }
 }

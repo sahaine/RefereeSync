@@ -498,7 +498,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(5);
         body.addView(makeButton(title,action,enabled),p);
     }
-    private void timelineRow(String clockTime,String matchTime,String periodTime,String action,boolean header){
+    private void timelineRow(String clockTime,String matchTime,String action,boolean header){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0,dp(4),0,dp(4));
         String[] values={clockTime,matchTime,periodTime,action};
@@ -1088,12 +1088,12 @@ public final class MainActivity extends Activity {
             if(showShortCorners())teamButtons("SHORT",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
             if(showSubs())teamButtons("Sub",this::substitution,enabled);
             gap(8);body.addView(label("Match log",18,navy,true));
-            timelineRow("Clock Time","Match Time","Period Time","Action",true);
+            timelineRow("Clock Time","Match Time","Action",true);
             if(m.clockEventsDropped>0)body.addView(label(m.clockEventsDropped+" older clock entries omitted",12,muted,false));
             List<MatchLogExport.Entry> entries=MatchLogExport.timeline(m);
             if(entries.isEmpty())body.addView(label("No events recorded",14,muted,false));
             for(MatchLogExport.Entry e:entries)timelineRow(MatchLogExport.clockTime(e.wall),
-                MatchLogExport.time(e.match),"P"+e.period+" "+MatchLogExport.time(e.periodTime),e.action,false);
+                MatchLogExport.time(e.match),e.action,false);
             button("Share match log",this::shareMatchLog,true);
             endMatchButton();
             if(!view.independent)
