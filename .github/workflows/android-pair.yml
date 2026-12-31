@@ -43,10 +43,3 @@ jobs:
         run: ./ci/android-test/build.sh
       - name: Run two installed Android apps
         run: ./ci/android-test/run-pair.sh
-      - name: Publish verified debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: RefereeSync-verified-debug
-          path: HockeyRefereeSync/build/RefereeSyncLab-debug.apk
-          retention-days: 7
-          if-no-files-found: error
