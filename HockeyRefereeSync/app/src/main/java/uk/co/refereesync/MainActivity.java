@@ -24,8 +24,6 @@ public final class MainActivity extends Activity {
     private MatchService service;
     private MatchService.ViewState view;
     private LinearLayout body,top,screenShell;
-    private LinearLayout actionBanner;
-    private long bannerAt=-1;
     private TextView scoreLine,clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,healthLine,linkLine;
     private Button homePenalty,awayPenalty;
     private LinearLayout penaltyRow;
@@ -620,7 +618,7 @@ public final class MainActivity extends Activity {
         StringBuilder k=new StringBuilder().append(m==null?"none":m.session+":"+m.revision+":"+m.epoch+":"+m.running)
             .append("|").append(v.host).append(v.connected).append(v.ready).append(v.frozen).append(v.editable)
             .append(v.clockAvailable).append(v.canEndShared).append(v.pending).append(v.review).append(v.connectionRoute)
-            .append(v.recovery).append(v.canRecover).append(v.actionAt)
+            .append(v.recovery).append(v.canRecover)
             .append(v.usingNearby).append(v.usingInternet).append(v.internetCode).append(v.reconnecting).append(v.confirmation).append(!v.code.isEmpty());
         if(advanced||v.usingNearby&&!v.connected)k.append(v.notice).append(v.transport);
         for(NearbyLink.Candidate c:v.nearbyPeers)k.append("|").append(c.key).append(":").append(c.label);
@@ -911,19 +909,6 @@ public final class MainActivity extends Activity {
         if(view!=null&&view.state!=null&&requireDoubleTap())armDoubleTap(sw);
         body.addView(sw,-1,dp(48));
     }
-    private void showActionBanner(){
-        if(view.actionText.isEmpty())return;
-        long age=SystemClock.elapsedRealtime()-view.actionAt;
-        if(age<0||age>=5000)return;
-        final long stamp=view.actionAt;bannerAt=stamp;
-        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(bg(0xffd8f3e3,8));row.setPadding(dp(8),0,dp(8),0);
-        TextView text=label("Recorded: "+view.actionText,15,navy,true);
-        text.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
-        actionBanner=row;top.addView(row,-1,-2);
-        ui.postDelayed(()->{if(actionBanner==row&&bannerAt==stamp)row.setVisibility(View.GONE);},5000-age);
-    }
     @SuppressWarnings("deprecation")
     private void applySafeArea(View shell,WindowInsets insets){
         int left,topInset,right,bottom;
@@ -959,7 +944,6 @@ public final class MainActivity extends Activity {
             scroll.addView(body);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(shell);
             shell.requestApplyInsets();
         }else {body.removeAllViews();top.removeAllViews();}
-        actionBanner=null;
         scoreLine=clock=periodClock=penaltyClock=totalClock=breakClock=cornerClock=healthLine=linkLine=null;
         cornerTaken=null;
         LinearLayout heading=new LinearLayout(this);
@@ -1047,7 +1031,6 @@ public final class MainActivity extends Activity {
                     ()->run(MatchService::recoverIndependent,false)),true),-1,dp(48));
                 else top.addView(label("Unresolved or damaged data. Share the match log before ending.",14,orange,false));
             }
-            showActionBanner();
             if(m.canAdvance()){breakClock=label("",30,orange,true);body.addView(breakClock);}
             Edit corner=m.activeCorner();
             if(corner!=null&&!corner.target.isEmpty()){
