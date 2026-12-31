@@ -12,7 +12,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <application android:allowBackup="false" android:label="Referee Sync Lab" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
+    <application android:icon="@drawable/ic_referee" android:allowBackup="false" android:label="Referee Sync Lab" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
         <service android:name="uk.co.refereesync.MatchService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
         <provider android:name="uk.co.refereesync.LogProvider" android:authorities="uk.co.refereesync.prototype.logs"
             android:exported="false" android:grantUriPermissions="true"/>
