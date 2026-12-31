@@ -24,6 +24,11 @@ final class ConnectionBadge extends LinearLayout {
         setPadding(0,compact?0:dp(5),0,compact?0:dp(4));
         addBadge(true, route==ConnectionRoute.WIFI);
         addBadge(false, route==ConnectionRoute.BLUETOOTH);
+        if(route==ConnectionRoute.INTERNET){
+            TextView cloud=new TextView(c);cloud.setText("☁");cloud.setTextSize(18);
+            cloud.setTextColor(0xff146341);cloud.setContentDescription("Internet relay active");
+            addView(cloud);
+        }
     }
     private void addBadge(boolean wifi, boolean active) {
         int ink=active?0xff146341:0xff506474;

@@ -45,6 +45,7 @@ public final class MainActivity extends Activity {
     private String shownConfirmation="";
     private AlertDialog pairingDialog;
     private String[] pendingQr;
+    private String pendingInternet;
     private static final int PERMISSION=10,ENABLE=11,NOTIFICATIONS=12;
     private final int navy=0xff14232f,orange=0xfff47a20,muted=0xff506474;
     private final Consumer<MatchService.ViewState> observer=v->{
@@ -70,6 +71,7 @@ public final class MainActivity extends Activity {
     private final ServiceConnection binding=new ServiceConnection(){
         public void onServiceConnected(ComponentName n,IBinder b){
             service=((MatchService.LocalBinder)b).service();service.observe(observer);
+            if(pendingInternet!=null){String code=pendingInternet;pendingInternet=null;run(s->s.joinInternet(code),true);}
             if(pendingQr!=null){String[] p=pendingQr;pendingQr=null;run(s->s.joinWifi(p[0],p[1]),true);}
         }
         public void onServiceDisconnected(ComponentName n){service=null;view=null;render();}
@@ -215,6 +217,23 @@ public final class MainActivity extends Activity {
         }));
         dialog.show();
     }
+    private void joinInternet(){
+        EditText code=new EditText(this);code.setSingleLine(true);code.setHint("Paste the room code");
+        code.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Link using internet code").setView(code)
+          .setPositiveButton("Link",null).setNegativeButton("Cancel",null).create();
+        d.setOnShowListener(x->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String value=code.getText().toString().replaceAll("\\s","").toUpperCase(Locale.ROOT);
+            if(!value.matches("[A-F0-9]{32}")){code.setError("Enter the 32-character room code");return;}
+            d.dismiss();run(s->s.joinInternet(value),true);
+        }));d.show();
+    }
+    private void copyInternetCode(){
+        if(view==null||view.internetCode.isEmpty())return;
+        android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("RefereeSync room code",view.internetCode));
+        Toast.makeText(this,"Room code copied",Toast.LENGTH_SHORT).show();
+    }
     private static final int QR_SCAN=72;
     private boolean qrDecoding=false;
     private static final java.util.concurrent.ExecutorService QR_WORKER=
@@ -254,7 +273,14 @@ public final class MainActivity extends Activity {
             }
             DiagLog.i("QR","sampled dark="+dark+" light="+light+" total="+samples);
             b.recycle();
-            String[] pair=PairingQr.parse(PairingQr.decode(pixels,w,h));
+            String payload=PairingQr.decode(pixels,w,h);
+            if(payload.startsWith("refereesync:internet:1:")){
+                String code=PairingQr.parseInternet(payload);
+                ui.post(()->{qrDecoding=false;if(isFinishing()||isDestroyed())return;
+                    if(service==null)pendingInternet=code;else run(s->s.joinInternet(code),true);});
+                return;
+            }
+            String[] pair=PairingQr.parse(payload);
             DiagLog.i("QR","decoded and validated");
             ui.post(()->{
                 qrDecoding=false;
@@ -269,16 +295,23 @@ public final class MainActivity extends Activity {
         });
     }
     private void showQr(String addresses,String code){
-        String ip=addresses.split(", ")[0];
+        try{showPayloadQr(PairingQr.encode(addresses.split(", ")[0],code));}
+        catch(Exception e){alert("No usable Wi-Fi address yet.");}
+    }
+    private void showInternetQr(){
+        try{showPayloadQr(PairingQr.internet(view.internetCode));}
+        catch(Exception e){alert("Internet room is not ready.");}
+    }
+    private void showPayloadQr(String payload){
         try{
-            com.google.zxing.common.BitMatrix m=PairingQr.matrix(PairingQr.encode(ip,code));
+            com.google.zxing.common.BitMatrix m=PairingQr.matrix(payload);
             int w=m.getWidth(),h=m.getHeight();int[] pixels=new int[w*h];
             for(int y=0;y<h;y++)for(int x=0;x<w;x++)pixels[y*w+x]=m.get(x,y)?0xff000000:0xffffffff;
             android.graphics.Bitmap b=android.graphics.Bitmap.createBitmap(pixels,w,h,android.graphics.Bitmap.Config.ARGB_8888);
             ImageView image=new ImageView(this);image.setImageBitmap(b);image.setAdjustViewBounds(true);
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
             new AlertDialog.Builder(this).setTitle("Scan on the other phone").setView(image)
-              .setMessage("On the other phone, choose Scan Wi-Fi QR. Keep this code private.")
+              .setMessage("On the other phone, choose Scan linking QR. Keep this code private.")
               .setPositiveButton("Close",null).show();
         }catch(Exception e){alert("No usable Wi-Fi address yet. Check the network and try again.");}
     }
@@ -450,7 +483,7 @@ public final class MainActivity extends Activity {
         StringBuilder k=new StringBuilder().append(m==null?"none":m.session+":"+m.revision+":"+m.epoch+":"+m.running)
             .append("|").append(v.host).append(v.connected).append(v.ready).append(v.frozen).append(v.editable)
             .append(v.clockAvailable).append(v.canEndShared).append(v.pending).append(v.review).append(v.connectionRoute)
-            .append(v.usingNearby).append(v.reconnecting).append(v.confirmation).append(!v.code.isEmpty());
+            .append(v.usingNearby).append(v.usingInternet).append(v.internetCode).append(v.reconnecting).append(v.confirmation).append(!v.code.isEmpty());
         if(advanced||v.usingNearby&&!v.connected)k.append(v.notice).append(v.transport);
         for(NearbyLink.Candidate c:v.nearbyPeers)k.append("|").append(c.key).append(":").append(c.label);
         return k.toString();
@@ -680,7 +713,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 5.1",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 5.2",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -693,7 +726,7 @@ public final class MainActivity extends Activity {
         if(view.state==null)body.addView(new ConnectionBadge(this,view.connectionRoute,true));
         if(view.connected&&!view.ready)body.addView(label("Link syncing…",14,muted,false));
         if(view.connectionRoute==ConnectionRoute.OTHER)body.addView(label("Other transport linked",14,muted,false));
-        if(view.usingNearby&&!view.connected)body.addView(label(view.notice,14,muted,false));
+        if((view.usingNearby||view.usingInternet)&&!view.connected)body.addView(label(view.notice,14,muted,false));
         MatchState m=view.state;
         if(m!=null){
             boolean enabled=view.review.isEmpty()&&(view.editable||(view.connected&&view.ready&&!view.frozen));
@@ -781,11 +814,20 @@ public final class MainActivity extends Activity {
             button("Start match",()->prepareNearby(true,()->run(MatchService::startNearbyHost,true)),true);
             if(!view.host){
                 button("Find nearby matches",()->prepareNearby(false,()->run(MatchService::findNearby,true)),true);
+                button("Scan linking QR",this::scanQr,true);
+                button("Link with internet code",this::joinInternet,true);
                 for(NearbyLink.Candidate peer:view.nearbyPeers){
                     button("Link to "+peer.label,()->run(s->s.selectNearby(peer.key),true),true);
                 }
             }
             body.addView(label("Compare the linking code on both phones, then accept on both.",13,muted,false));
+        }
+        if(m!=null&&view.host&&!view.connected&&!view.independent&&!view.usingInternet)
+            button("Share via internet",()->run(MatchService::shareInternet,true),true);
+        if(view.usingInternet&&view.host&&!view.internetCode.isEmpty()){
+            body.addView(label("Private room: "+view.internetCode,14,navy,true));
+            button("Show internet linking QR",this::showInternetQr,true);
+            button("Copy internet linking code",this::copyInternetCode,true);
         }
         if(!view.independent){
             gap(12);button(advanced?"Hide advanced connection options":"Advanced connection options",()->{advanced=!advanced;render();},true);

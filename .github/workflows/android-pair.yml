@@ -29,6 +29,8 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-35;default;x86_64"
           "$ANDROID_HOME/emulator/emulator" -version
+      - name: Test relay expiry and rate limits
+        run: node --test HockeyRefereeSync/relay/worker.test.mjs
       - name: Build and run JVM checks
         run: |
           cd HockeyRefereeSync

@@ -23,7 +23,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
     private volatile Consumer<ViewState> observer;
     private final java.util.concurrent.atomic.AtomicReference<ViewState> latest=new java.util.concurrent.atomic.AtomicReference<>();
     private final java.util.concurrent.atomic.AtomicBoolean posted=new java.util.concurrent.atomic.AtomicBoolean();
-    Session session;BluetoothLink bluetooth;WifiLink wifi;NearbyLink nearby;MatchTransport active;
+    Session session;BluetoothLink bluetooth;WifiLink wifi;NearbyLink nearby;InternetLink internet;MatchTransport active;
     private Outage outage;private JournalStore journal;private SharedPreferences prefs;
     private final FieldRun fieldRun=new FieldRun();
     private SharedPreferences fieldPrefs;
@@ -41,9 +41,9 @@ public final class MatchService extends Service implements MatchTransport.Listen
         public final MatchState state;
         final ConnectionRoute connectionRoute;
         final boolean clockAvailable,canEndShared,independent,canIndependent;
-        public final boolean host,connected,ready,frozen,editable,simulation,usingWifi,reconnecting,usingNearby;
+        public final boolean host,connected,ready,frozen,editable,simulation,usingWifi,reconnecting,usingNearby,usingInternet;
         public final int pending,queueDepth;public final long rttMs,queueHighWater,queueMaxAgeMs,peerConfirmedRevision;
-        public final String notice,health,transport,code,addresses,review,confirmation;
+        public final String notice,health,transport,code,addresses,review,confirmation,internetCode;
         public final java.util.List<LanDiscovery.Peer> peers;
         public final java.util.List<NearbyLink.Candidate> nearbyPeers;
         ViewState(MatchService s){
@@ -57,10 +57,11 @@ public final class MatchService extends Service implements MatchTransport.Listen
             frozen=m==null||m.frozen;editable=m!=null&&m.canEdit()&&m.reviewIntent()==null;pending=m==null?0:m.pendingCount();
             notice=!s.fatal.isEmpty()?s.fatal:m==null?"Starting":m.notice;
             health=m==null?"Starting":m.syncHealth();simulation=s.outage!=null&&s.outage.active();
+            usingInternet=s.active==s.internet&&s.internet!=null;internetCode=usingInternet?s.internet.code():"";
             reconnecting=s.retryScheduled;usingNearby=s.active==s.nearby&&s.nearby!=null;usingWifi=s.active==s.wifi;transport=s.active==null?"None":s.active.name();
             String liveRoute=s.active==s.nearby&&s.nearby!=null?s.nearby.route():s.active==null?"None":s.active.name();
             connectionRoute=ConnectionRoute.of(connected&&ready,liveRoute);
-            confirmation=s.active==s.nearby&&s.nearby!=null?s.nearby.confirmation():
+            confirmation=usingInternet?s.internet.confirmation():s.active==s.nearby&&s.nearby!=null?s.nearby.confirmation():
                 s.wifi==null?"":s.wifi.confirmationCode();
             nearbyPeers=s.nearby==null?java.util.Collections.emptyList():s.nearby.candidates();
             peers=s.wifi==null?java.util.Collections.emptyList():s.wifi.peers();
@@ -210,7 +211,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
         if(!independentMode)clearPrototypeMatch();
         journal=new JournalStore(new File(getFilesDir(),"journal-v1"));
         bluetooth=BluetoothAdapter.getDefaultAdapter()==null?null:new BluetoothLink(BluetoothAdapter.getDefaultAdapter(),this,engine);
-        wifi=new WifiLink(this,this,engine);nearby=new NearbyLink(this,engine,this);active=null;
+        wifi=new WifiLink(this,this,engine);nearby=new NearbyLink(this,engine,this);internet=new InternetLink(engine,this);active=null;
         try{
             JournalStore.Loaded loaded=journal.load();String saved=loaded==null?"":loaded.value;
             boolean fallback=loaded!=null&&loaded.fallback;
@@ -250,6 +251,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
                 if(session.checkTimeouts()){
                     if(outage!=null)outage.reset();
                     if(active==nearby&&nearby!=null)nearby.recover();
+                    else if(active==internet&&internet!=null)internet.recover();
                     else {if(active!=null)active.stop();closed("Connection timed out");}
                 }
                 if(fieldRun.active()&&fieldRun.sample(fieldSample(),System.currentTimeMillis(),SystemClock.elapsedRealtime()))saveField();
@@ -351,7 +353,8 @@ public final class MatchService extends Service implements MatchTransport.Listen
         wifi.connect(ip,pin,true);
     }
     void confirmLink(boolean yes){
-        if(active==nearby&&nearby!=null)nearby.confirm(yes);
+        if(active==internet&&internet!=null)internet.confirm(yes);
+        else if(active==nearby&&nearby!=null)nearby.confirm(yes);
         else if(wifi!=null)wifi.confirmPair(yes);
     }
     void startNearbyHost(){
@@ -359,6 +362,14 @@ public final class MatchService extends Service implements MatchTransport.Listen
         if(!fatal.isEmpty())return;
         stopLink();session=make(true);prefs.edit().remove("peer").apply();
         active=nearby;save();nearby.host();
+    }
+    void shareInternet(){
+        if(independentMode||!fatal.isEmpty()||session.connected||!session.host||session.hasUnresolvedWork())return;
+        stopLink();active=internet;session.notice="Creating internet room";internet.host();
+    }
+    void joinInternet(String code){
+        if(independentMode||!fatal.isEmpty()||session.state!=null||!code.matches("[A-F0-9]{32}"))return;
+        stopLink();active=internet;session.notice="Connecting to internet room";internet.join(code);
     }
     void findNearby(){
         if(session.host)return;
@@ -410,7 +421,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
     @Override public void onDestroy(){
         if(engine!=null)engine.post(()->{
             engine.removeCallbacks(tick);
-            if(bluetooth!=null)bluetooth.destroy();if(wifi!=null)wifi.destroy();if(nearby!=null)nearby.destroy();
+            if(bluetooth!=null)bluetooth.destroy();if(wifi!=null)wifi.destroy();if(nearby!=null)nearby.destroy();if(internet!=null)internet.destroy();
             try{if(session!=null)session.disconnected();}catch(RuntimeException ignored){}
             thread.quitSafely();
         });

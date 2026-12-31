@@ -21,6 +21,15 @@ public final class PairingQr {
         if(parts.length!=2)throw new IOException("Invalid pairing code");
         encode(parts[0],parts[1]);return parts;
     }
+    public static String internet(String room)throws IOException{
+        if(room==null||!room.matches("[A-F0-9]{32}"))throw new IOException("Invalid room code");
+        return "refereesync:internet:1:"+room;
+    }
+    public static String parseInternet(String payload)throws IOException{
+        String prefix="refereesync:internet:1:";
+        if(payload==null||!payload.startsWith(prefix))throw new IOException("Not an internet QR");
+        String room=payload.substring(prefix.length());internet(room);return room;
+    }
     public static BitMatrix matrix(String payload)throws WriterException{
         java.util.Map<EncodeHintType,Object> hints=new java.util.EnumMap<>(EncodeHintType.class);
         hints.put(EncodeHintType.MARGIN,4);

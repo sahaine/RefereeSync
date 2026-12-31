@@ -21,6 +21,10 @@ public class PairingQrTest {
             try{PairingQr.parse(bad);throw new AssertionError("Accepted invalid QR");}
             catch(java.io.IOException expected){}
         }
+        String room="ABCDEF0123456789ABCDEF0123456789";
+        if(!PairingQr.parseInternet(PairingQr.internet(room)).equals(room))throw new AssertionError("internet QR");
+        try{PairingQr.parseInternet("refereesync:internet:1:bad");throw new AssertionError("bad internet QR");}
+        catch(java.io.IOException expected){}
         System.out.println("PASS QR encode/decode and invalid payload checks");
     }
 }
