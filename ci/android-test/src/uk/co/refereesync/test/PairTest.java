@@ -15,6 +15,7 @@ import java.util.function.Consumer;
 /** Test-only instrumentation of the installed production service on each emulator. */
 public class PairTest extends Instrumentation {
  Bundle args; Object service; Class<?> sc; Activity activity; long waitMs=420000;
+ final AtomicReference<Object> projection=new AtomicReference<>();
  public void onCreate(Bundle b){super.onCreate(b);args=b;start();}
  static Field field(Object o,String name)throws Exception{
   Field f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f;
@@ -183,6 +184,8 @@ public class PairTest extends Instrumentation {
     AtomicReference<String> code=new AtomicReference<>();
     waitFor("pair code",()->{String v=(String)engine(s->call(get(s,"wifi"),"pairingCode",new Class[]{}));if(v!=null&&v.length()==64){code.set(v);return true;}return false;});
     status("pairCode",code.get()); // Captured privately by harness; never print or upload.
+    Consumer<Object> observer=projection::set;
+    sc.getMethod("observeAuthoritative",Consumer.class).invoke(service,observer);
     waitFor("host ready",()->ready());status("stage","host ready");
     click("Start / pause clock");waitFor("clock started",()->running());
     click("GOAL · Home");waitFor("guest goal",()->score("B")==1);
@@ -190,7 +193,14 @@ public class PairTest extends Instrumentation {
     click("Start / pause clock");waitFor("clock paused",()->!running());
     waitFor("card undone",()->cards("YELLOW","B")==0);
     click("GOAL · Home");waitFor("second goal",()->score("A")==2);
-    waitFor("peer confirmation",()->confirmed());status("stage","host confirmed final score and card removal");
+    waitFor("peer confirmation",()->confirmed());
+    waitFor("integration projection",()->{
+     Object snap=projection.get();if(snap==null)return false;
+     int goals=0;for(Object event:(java.util.List<?>)get(snap,"events"))
+      if("GOAL".equals(get(event,"kind"))&&"A".equals(get(event,"team")))goals++;
+     return goals==2;
+    });
+    status("stage","host confirmed final score, card removal and integration projection");
    }else{
     String code=args.getString("code"),ip=args.getString("ip");
     if(code==null||code.length()!=64||ip==null)throw new Exception("missing pairing details");

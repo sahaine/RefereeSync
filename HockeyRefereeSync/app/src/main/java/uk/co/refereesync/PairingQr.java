@@ -27,9 +27,27 @@ public final class PairingQr {
         hints.put(EncodeHintType.ERROR_CORRECTION,com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M);
         return new QRCodeWriter().encode(payload,BarcodeFormat.QR_CODE,512,512,hints);
     }
-    public static String decode(int[] pixels,int width,int height)throws NotFoundException{
+    private static String read(int[] pixels,int width,int height)throws NotFoundException{
         BinaryBitmap b=new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(width,height,pixels)));
-        return new MultiFormatReader().decode(b,java.util.Collections.singletonMap(DecodeHintType.POSSIBLE_FORMATS,
-            java.util.Collections.singletonList(BarcodeFormat.QR_CODE))).getText();
+        java.util.Map<DecodeHintType,Object> hints=new java.util.EnumMap<>(DecodeHintType.class);
+        hints.put(DecodeHintType.POSSIBLE_FORMATS,java.util.Collections.singletonList(BarcodeFormat.QR_CODE));
+        hints.put(DecodeHintType.TRY_HARDER,Boolean.TRUE);
+        hints.put(DecodeHintType.ALSO_INVERTED,Boolean.TRUE);
+        return new MultiFormatReader().decode(b,hints).getText();
+    }
+    /** Camera implementations can rotate or mirror the stored pixels. Try those
+     * orientations only after the normal decode fails. No image is retained. */
+    public static String decode(int[] pixels,int width,int height)throws NotFoundException{
+        try{return read(pixels,width,height);}catch(NotFoundException ignored){}
+        int[] rotated=new int[pixels.length],mirrored=new int[pixels.length];
+        for(int y=0;y<height;y++)for(int x=0;x<width;x++){
+            rotated[x*height+(height-1-y)]=pixels[y*width+x];
+            mirrored[y*width+(width-1-x)]=pixels[y*width+x];
+        }
+        try{return read(rotated,height,width);}catch(NotFoundException ignored){}
+        try{return read(mirrored,width,height);}catch(NotFoundException ignored){}
+        for(int y=0;y<height;y++)for(int x=0;x<width;x++)
+            rotated[x*height+(height-1-y)]=mirrored[y*width+x];
+        return read(rotated,height,width);
     }
 }

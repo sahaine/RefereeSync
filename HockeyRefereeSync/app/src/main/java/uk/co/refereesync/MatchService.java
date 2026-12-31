@@ -9,6 +9,7 @@ import android.os.*;
 import java.io.File;
 import java.util.UUID;
 import java.util.function.*;
+import uk.co.refereesync.integration.MatchSnapshot;
 
 /** Owns the match on one serial worker, independently of the Activity. */
 @SuppressLint("MissingPermission")
@@ -91,8 +92,35 @@ public final class MatchService extends Service implements MatchTransport.Listen
         return fatal+"|"+m.displayFingerprint()+"|"+retryScheduled+"|"+
             (wifi==null?"":wifi.pairingCode())+"|"+(outage!=null&&outage.active())+"|"+(active==wifi);
     }
+    // Optional in-process integration seam. The callback must only enqueue
+    // work; never perform network I/O on the serial match engine.
+    private Consumer<MatchSnapshot> integrationObserver;
+    private String lastProjection="";
+    public void observeAuthoritative(Consumer<MatchSnapshot> observer){
+        if(engine==null)return;
+        engine.post(()->{integrationObserver=observer;lastProjection="";publish();});
+    }
+    /** Accept only validated, locally authorised watch intents. Session still arbitrates edit locks. */
+    public void submitWatchIntent(String kind,String team,String target){
+        if(!java.util.Arrays.asList("GOAL","GREEN","YELLOW","RED","REMOVE").contains(kind)||
+           !java.util.Arrays.asList("A","B").contains(team)||target==null||target.length()>80||
+           ("REMOVE".equals(kind)&&target.isEmpty()))throw new IllegalArgumentException("Invalid watch intent");
+        perform(s->s.session.edit(kind,team,target));
+    }
+    private void publishProjection(){
+        Session m=session;
+        if(integrationObserver==null||m==null||!m.host||m.state==null||m.quarantined||
+           m.frozen||!fatal.isEmpty())return;
+        String key=m.state.session+":"+m.state.epoch+":"+m.state.revision;
+        if(key.equals(lastProjection))return;
+        try{
+            integrationObserver.accept(MatchSnapshot.copyOf(m.state));
+            lastProjection=key;
+        }catch(RuntimeException e){DiagLog.w("INTEGRATION","snapshot observer failed cause="+e.getClass().getSimpleName());}
+    }
     private String lastSignature="";
     private void publish(){
+        publishProjection();
         String sig=signature();if(sig.equals(lastSignature))return;lastSignature=sig;
         ViewState v=new ViewState(this);latest.set(v);lastHealth=v.health;lastCode=v.code;
         if(posted.compareAndSet(false,true))ui.post(()->{
@@ -260,6 +288,6 @@ public final class MatchService extends Service implements MatchTransport.Listen
             try{if(session!=null)session.disconnected();}catch(RuntimeException ignored){}
             thread.quitSafely();
         });
-        observer=null;super.onDestroy();
+        observer=null;integrationObserver=null;super.onDestroy();
     }
 }

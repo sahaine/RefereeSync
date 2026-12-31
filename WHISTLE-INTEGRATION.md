@@ -1,0 +1,70 @@
+# Whistle integration handoff
+
+## Boundary
+
+RefereeSync is independently written. It is not a Whistle plug-in, does not
+contain Whistle code, and does not contact Whistle servers. The public Android
+prototype is a transport and edit-lock demonstration. A cooperating Whistle
+maintainer can reuse the integration classes in
+`uk.co.refereesync.integration` and the match/transport logic, while keeping
+Whistle's own models, authentication, watch protocol and server serializers.
+
+The user-supplied 4.2.305 XAPK was inspected statically, not executed. The
+phone DEX's Retrofit annotations identify the following interface metadata:
+
+| Observed Whistle method | Observed form endpoint | Observed field names |
+|---|---|---|
+| linkDevice | POST match/v3/link | deviceid, matchcode |
+| shareMatch | POST match/v3/create | deviceid, matchdata |
+| updateMatch | POST match/v2/update | deviceid, matchcode, matchdata, action |
+| updateMatchState | POST match/v3/updatestate | deviceid, matchcode, matchdata, matchstate, action |
+
+The package also contains `WearToMobileListenerService` and the strings
+`/whistle-wear-messages` and `/whistle-mobile-messages`. These establish
+names, not the message payload schema or delivery guarantees. No server code,
+watch APK, signing key, authorization scheme, action values, or serialized
+`matchdata` / `matchstate` schema was available. Do not guess them from this
+prototype. Confirm the contracts with the Whistle maintainer.
+
+## Reuse points
+
+* `MatchSnapshot` is an immutable, app-owned projection of the canonical
+  match ID, revision, lock epoch, clock and event log. Event IDs and REMOVE
+  targets are preserved. It is **not** a Whistle DTO.
+* `MatchService.observeAuthoritative` attaches an optional in-process
+  observer. It emits host-authoritative snapshots after committed state
+  changes, not guest speculative edits. Its callback runs on the serial
+  match engine: enqueue only, never do I/O there. Passing null detaches.
+* `WhistleMatchAdapter.Gateway` is the vendor-owned seam. Implement its
+  `linkDevice`, `shareMatch`, `updateMatch` and `updateMatchState` methods
+  with Whistle's existing authenticated client. The adapter does not
+  invent HTTP requests or action values. Link/share explicitly before
+  sending updates. For an existing match use
+  `linkDevice(localMatchId, matchCode)`; for a new one use
+  `shareMatch(snapshot)`. The gateway owns the vendor ID/code mapping.
+* Call `updateMatchState(snapshot, vendorAction)` on a serial background
+  worker. It suppresses duplicate/older revisions for the current match
+  in memory and retries remain possible after a failed call. The vendor
+  integration must persist its own outbox, mappings, acknowledgement and
+  idempotency across process restarts. A timeout is not proof of failure.
+* A trusted, validated watch-message handler can translate a vendor message
+  to `MatchService.submitWatchIntent(kind, team, target)`. This goes through
+  the existing edit-lock arbitration. Do not bypass it or forward unknown
+  messages. Verify watch identity, match association, event semantics and
+  duplicate handling in the owning app. Sending updates back to the watch
+  remains the vendor's responsibility.
+
+## Suggested handoff sequence
+
+1. Confirm actual DTOs, action values, authentication, clock semantics and
+   watch message envelopes with the Whistle team.
+2. Implement the gateway and explicit local-ID to Whistle match-code mapping.
+3. Attach the observer to a durable, serial outbox. Coalesce only replaceable
+   clock snapshots, never distinct incidents or removals.
+4. Feed validated watch intents through the lock and mirror only confirmed
+   state to each watch. Test disconnects, duplicate delivery and rejoin.
+5. Keep the existing Whistle phone/watch signing and release process. This
+   project cannot produce a drop-in signed Whistle update.
+
+The adapter has JVM tests and the service hook is exercised by the Android
+emulator integration test. No live Whistle account or API is called.

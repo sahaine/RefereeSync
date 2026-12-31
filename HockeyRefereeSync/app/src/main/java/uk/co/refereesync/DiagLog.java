@@ -28,7 +28,7 @@ public final class DiagLog {
         android.content.SharedPreferences p=c.getSharedPreferences("diagnostic-id",Context.MODE_PRIVATE);
         device=p.getString("id","");
         if(device.isEmpty()){device=UUID.randomUUID().toString().substring(0,8);p.edit().putString("id",device).commit();}
-        i("APP","start version=1.3-android-tls sdk="+Build.VERSION.SDK_INT+" model="+safe(Build.MANUFACTURER)+"-"+safe(Build.MODEL));
+        i("APP","start version=1.4-integration sdk="+Build.VERSION.SDK_INT+" model="+safe(Build.MANUFACTURER)+"-"+safe(Build.MODEL));
     }
     private static String safe(String s){return s==null?"-":s.replaceAll("[^A-Za-z0-9_.-]","_").substring(0,Math.min(64,s.length()));}
     private static File file(int n){return new File(dir,"trace-"+n+".log");}
@@ -67,7 +67,7 @@ public final class DiagLog {
         flush();return snapshotNow();
     }
     private static synchronized String snapshotNow(){
-        StringBuilder b=new StringBuilder("# Referee Sync Lab 1.3-android-tls diagnostics\n# Device "+device+
+        StringBuilder b=new StringBuilder("# Referee Sync Lab 1.4-integration diagnostics\n# Device "+device+
             " | Android API "+Build.VERSION.SDK_INT+" | "+safe(Build.MANUFACTURER)+" "+safe(Build.MODEL)+
             "\n# UTC timestamps; monoMs is per process, not comparable between phones.\n");
         b.append("# Dropped log entries: ").append(dropped.get()).append('\n');

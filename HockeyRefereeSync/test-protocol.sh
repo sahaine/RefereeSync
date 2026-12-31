@@ -29,3 +29,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test:libs/zxing
 java -cp build/protocol-test:libs/zxing-core-3.5.3.jar PairingQrTest
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/PairingInput.java" tests/PairingInputTest.java
 java -cp build/protocol-test PairingInputTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/integration/MatchSnapshot.java" "$SRC/integration/WhistleMatchAdapter.java" tests/WhistleAdapterTest.java
+java -cp build/protocol-test WhistleAdapterTest

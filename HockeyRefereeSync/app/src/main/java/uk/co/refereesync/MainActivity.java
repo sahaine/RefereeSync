@@ -133,7 +133,11 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
     private static final int QR_SCAN=72;
+    private boolean qrDecoding=false;
+    private static final java.util.concurrent.ExecutorService QR_WORKER=
+        java.util.concurrent.Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"qr-decoder");t.setDaemon(true);return t;});
     private void scanQr(){
+        if(qrDecoding){alert("QR decoding is still in progress.");return;}
         DiagLog.i("QR","camera launch requested");
         java.io.File f=PairingPhotoProvider.file(this);
         if(f.exists()&&!f.delete()){alert("Cannot prepare camera.");return;}
@@ -148,6 +152,8 @@ public final class MainActivity extends Activity {
         revokeUriPermission(PairingPhotoProvider.URI,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         java.io.File f=PairingPhotoProvider.file(this);
         if(result!=RESULT_OK){f.delete();return;}
+        qrDecoding=true;
+        QR_WORKER.execute(()->{
         try{
             android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();
             opt.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(f.getPath(),opt);
@@ -158,13 +164,26 @@ public final class MainActivity extends Activity {
             android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(f.getPath(),opt);
             if(b==null)throw new java.io.IOException();
             int w=b.getWidth(),h=b.getHeight();int[] pixels=new int[w*h];b.getPixels(pixels,0,w,0,0,w,h);
+            int dark=0,light=0,samples=0;
+            for(int y=0;y<h;y+=8)for(int x=0;x<w;x+=8){
+                int c=pixels[y*w+x],lum=(((c>>16)&255)+((c>>8)&255)+(c&255))/3;
+                if(lum<64)dark++;if(lum>192)light++;samples++;
+            }
+            DiagLog.i("QR","sampled dark="+dark+" light="+light+" total="+samples);
+            b.recycle();
             String[] pair=PairingQr.parse(PairingQr.decode(pixels,w,h));
             DiagLog.i("QR","decoded and validated");
-            if(service==null)pendingQr=pair;
-            else run(s->s.joinWifi(pair[0],pair[1]),true);
+            ui.post(()->{
+                qrDecoding=false;
+                if(isFinishing()||isDestroyed())return;
+                if(service==null)pendingQr=pair;
+                else run(s->s.joinWifi(pair[0],pair[1]),true);
+            });
         }catch(Exception e){DiagLog.w("QR","decode failed cause="+e.getClass().getSimpleName());
-            alert("QR code could not be read. Try again with the full code in focus.");}
+            ui.post(()->{qrDecoding=false;if(!isFinishing()&&!isDestroyed())
+                alert("QR code could not be read. Try again with the full code in focus.");});}
         finally{f.delete();}
+        });
     }
     private void showQr(String addresses,String code){
         String ip=addresses.split(", ")[0];
@@ -237,7 +256,7 @@ public final class MainActivity extends Activity {
         int old=scroll==null?0:scroll.getScrollY();scroll=new ScrollView(this);scroll.setBackgroundColor(0xfff1f4f6);
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(18),dp(16),dp(28));
         scroll.addView(body);setContentView(scroll);
-        body.addView(label("REFEREE SYNC LAB · 1.3 Android TLS",13,orange,true));body.addView(label("Hockey match",28,navy,true));
+        body.addView(label("REFEREE SYNC LAB · 1.4 integration",13,orange,true));body.addView(label("Hockey match",28,navy,true));
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
         body.addView(label((view.connected?"● "+view.transport:"○ Offline")+" · "+view.notice,14,muted,false));
         MatchState m=view.state;

@@ -9,6 +9,13 @@ public class PairingQrTest {
         for(int y=0;y<h;y++)for(int x=0;x<w;x++)pixels[y*w+x]=m.get(x,y)?0xff000000:0xffffffff;
         String[] pair=PairingQr.parse(PairingQr.decode(pixels,w,h));
         if(!pair[0].equals("192.168.68.86")||!pair[1].equals(code))throw new AssertionError();
+        int[] rotated=new int[w*h],mirror=new int[w*h];
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            rotated[x*h+(h-1-y)]=pixels[y*w+x];
+            mirror[y*w+(w-1-x)]=pixels[y*w+x];
+        }
+        if(!PairingQr.decode(rotated,h,w).equals(payload))throw new AssertionError("rotation");
+        if(!PairingQr.decode(mirror,w,h).equals(payload))throw new AssertionError("mirror");
         for(String bad:new String[]{"https://example.com","refereesync:2:192.168.1.2:"+code,
             "refereesync:1:999.1.1.1:"+code,"refereesync:1:192.168.1.2:abc"}){
             try{PairingQr.parse(bad);throw new AssertionError("Accepted invalid QR");}
