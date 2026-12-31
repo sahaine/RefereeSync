@@ -592,7 +592,7 @@ public final class MainActivity extends Activity {
             for(String team:new String[]{"A","B"})
                 button("Short corner · "+(team.equals("A")?"Home":"Away"),()->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
             for(String team:new String[]{"A","B"})
-                button("Sub · +(team.equals("A")?"Home":"Away"),()->substitution(team),enabled);
+                button("Sub · "+(team.equals("A")?"Home":"Away"),()->substitution(team),enabled);
             penaltyClock=label(penaltyText(m),14,muted,false);body.addView(penaltyClock);
             Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
             button("Undo last incident",()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null);
