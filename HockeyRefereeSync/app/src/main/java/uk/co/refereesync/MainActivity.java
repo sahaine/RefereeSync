@@ -632,11 +632,20 @@ public final class MainActivity extends Activity {
     /** Commit the score/card first; the scorer prompt never delays the match. */
     private void quickIncident(String kind,String team){
         String id=UUID.randomUUID().toString();
-        pendingPrompts.put(id,new String[]{id,kind,team});
-        if(!kind.equals("GOAL")){pendingCards.add(id);savePendingCards();}
+        // Goals must never be toggled or blocked by a modal scorer prompt.
+        // Every tap gets a fresh ID; only Undo last event can remove a goal.
+        if(!kind.equals("GOAL")){
+            pendingPrompts.put(id,new String[]{id,kind,team});
+            pendingCards.add(id);savePendingCards();
+        }
         run(s->s.session.editWithId(kind,team,"",id),false);
-        // A rejected or interrupted lock request must not leave a stale goal prompt.
-        if(kind.equals("GOAL"))ui.postDelayed(()->pendingPrompts.remove(id),20000);
+    }
+    private void addGoalScorer(){
+        if(view==null||view.state==null)return;
+        Edit goal=null;
+        for(Edit e:view.state.incidents().values())
+            if(e.kind.equals("GOAL")&&e.target.isEmpty())goal=e;
+        if(goal!=null&&scorerDialog==null)openScorer(new String[]{goal.id,"GOAL",goal.team});
     }
     private void showPendingScorer(){
         if(!uiStarted||view==null||view.state==null||scorerDialog!=null||isFinishing())return;
@@ -870,6 +879,9 @@ public final class MainActivity extends Activity {
             if(entries.isEmpty())body.addView(label("No events recorded",14,muted,false));
             for(MatchLogExport.Entry e:entries)timelineRow(MatchLogExport.clockTime(e.wall),
                 MatchLogExport.time(e.match),"P"+e.period+" "+MatchLogExport.time(e.periodTime),e.action,false);
+            boolean unassignedGoal=false;
+            for(Edit e:m.incidents().values())if(e.kind.equals("GOAL")&&e.target.isEmpty())unassignedGoal=true;
+            if(unassignedGoal&&enabled)button("Add goal scorer",this::addGoalScorer,true);
             button("Share match log",this::shareMatchLog,true);
         }
         gap(12);if(view.state==null)body.addView(label("Link operators",19,navy,true));

@@ -227,8 +227,8 @@ public class PairTest extends Instrumentation {
    if(!clicked.get())Thread.sleep(300);
   }
   if(!clicked.get())throw new Exception("UI button unavailable: "+label);
-  if(label.startsWith("GOAL · ")||label.startsWith("GREEN · ")||label.startsWith("YELLOW · ")||label.startsWith("RED · "))
-   completePlayerPrompt(label.startsWith("GOAL"),label.startsWith("GREEN")||label.startsWith("YELLOW"));
+  if(label.startsWith("GREEN · ")||label.startsWith("YELLOW · ")||label.startsWith("RED · "))
+   completePlayerPrompt(false,label.startsWith("GREEN")||label.startsWith("YELLOW"));
   if(label.startsWith("Sub · "))completeSubstitution();
  }
  void completeSubstitution()throws Exception{
