@@ -7,7 +7,7 @@ AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
 export ANDROID_AVD_HOME="${RUNNER_TEMP:-/tmp}/refereesync-avds"
 mkdir -p "$ANDROID_AVD_HOME"
 TMP=$(mktemp -d "${RUNNER_TEMP:-/tmp}/refereesync-test.XXXXXX")
-pa=""; pb=""; host=""
+pa=""; pb=""; host=""; cutout_overlay=""
 cleanup() {
   local rc=$?
   if [[ $rc -ne 0 ]]; then
@@ -18,6 +18,9 @@ cleanup() {
         grep -E '^INSTRUMENTATION_RESULT: result=|^INSTRUMENTATION_STATUS: (fieldStage|bindError)=' "$TMP/$f" | cut -c1-500 || true
       fi
     done
+  fi
+  if [[ -n "$cutout_overlay" ]]; then
+    "$ADB" -s emulator-5556 shell cmd overlay disable --user 0 "$cutout_overlay" >/dev/null 2>&1 || true
   fi
   [[ -z "$host" ]] || kill "$host" 2>/dev/null || true
   [[ -z "$pa" ]] || kill "$pa" 2>/dev/null || true
@@ -163,3 +166,24 @@ for dev in emulator-5554 emulator-5556; do
  }
  echo "PASS cold-start recovery $dev"
 done
+
+# Test pinned-header insets with an emulated camera hole when the system image
+# provides the AOSP overlay. Do not treat an unavailable overlay as a pass.
+overlay=com.android.internal.display.cutout.emulation.hole
+if "$ADB" -s emulator-5556 shell cmd overlay list --user 0 | tr -d '\r' | grep -Fq "$overlay"; then
+ cutout_overlay="$overlay"
+ "$ADB" -s emulator-5556 shell cmd overlay enable --user 0 "$overlay"
+ sleep 5
+ "$ADB" -s emulator-5556 shell am force-stop uk.co.refereesync.prototype
+ timeout 70 "$ADB" -s emulator-5556 shell am instrument -w -r -e role safearea -e requireCutout true uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/safearea" 2>&1 || {
+  grep -E '^INSTRUMENTATION_RESULT: result=' "$TMP/safearea" | cut -c1-350 || true
+  echo "Cutout instrumentation timed out"; exit 1;
+ }
+ grep -q 'result=PASS safearea' "$TMP/safearea" || {
+  grep -E '^INSTRUMENTATION_RESULT: result=' "$TMP/safearea" | cut -c1-350 || true
+  echo "Cutout safe-area test failed"; exit 1;
+ }
+ echo "PASS: pinned header respects emulated camera cutout"
+else
+ echo "SKIP: camera cutout overlay unavailable on emulator"
+fi

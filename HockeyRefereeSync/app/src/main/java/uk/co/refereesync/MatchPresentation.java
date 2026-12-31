@@ -9,9 +9,6 @@ public final class MatchPresentation {
         if(connected)return "Syncing";
         return "Offline · changes may not be shared";
     }
-    public static boolean showUndo(String actionId,boolean editable,long ageMs){
-        return editable&&actionId!=null&&!actionId.isEmpty()&&ageMs>=0&&ageMs<5000;
-    }
     public static boolean showSubs(boolean stored){return stored;}
     public static boolean showShortCorners(boolean stored){return stored;}
 }

@@ -23,7 +23,7 @@ public final class MainActivity extends Activity {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private MatchService service;
     private MatchService.ViewState view;
-    private LinearLayout body,top;
+    private LinearLayout body,top,screenShell;
     private LinearLayout actionBanner;
     private long bannerAt=-1;
     private TextView scoreLine,clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,healthLine,linkLine;
@@ -116,6 +116,21 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() { }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        // Keep the pinned scoreboard inside the usable display, including notches.
+        if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
+        else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(0xfff1f4f6);
+        int bars=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if(Build.VERSION.SDK_INT>=26)bars|=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(
+            getWindow().getDecorView().getSystemUiVisibility()|bars);
+        if(Build.VERSION.SDK_INT>=28){
+            WindowManager.LayoutParams attrs=getWindow().getAttributes();
+            attrs.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(attrs);
+        }
         pendingCards.addAll(getSharedPreferences("ui",MODE_PRIVATE).getStringSet("pendingCards",Collections.emptySet()));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         render();
@@ -674,20 +689,16 @@ public final class MainActivity extends Activity {
     /** Commit the score/card first; the scorer prompt never delays the match. */
     private void quickIncident(String kind,String team){
         String id=UUID.randomUUID().toString();
-        // Goals must never be toggled or blocked by a modal scorer prompt.
-        // Every tap gets a fresh ID; only Undo last event can remove a goal.
-        boolean prompt=!kind.equals("GOAL")&&PlayerPromptPolicy.enabled(playerPromptSeconds());
-        if(prompt){pendingPrompts.put(id,new String[]{id,kind,team});pendingCards.add(id);savePendingCards();}
+        // Each tap records a new event. Details are optional and never undo it.
+        boolean prompt=PlayerPromptPolicy.enabled(playerPromptSeconds());
+        if(prompt){
+            pendingPrompts.put(id,new String[]{id,kind,team});
+            if(!kind.equals("GOAL")){pendingCards.add(id);savePendingCards();}
+            else ui.postDelayed(()->pendingPrompts.remove(id),20000);
+        }
         long duration=PlayerPromptPolicy.defaultPenalty(kind);
         String target=duration>0?IncidentDetails.player("",duration):"";
         run(s->s.session.editWithId(kind,team,target,id),false);
-    }
-    private void addGoalScorer(){
-        if(view==null||view.state==null)return;
-        Edit goal=null;
-        for(Edit e:view.state.incidents().values())
-            if(e.kind.equals("GOAL")&&e.target.isEmpty())goal=e;
-        if(goal!=null&&scorerDialog==null)openScorer(new String[]{goal.id,"GOAL",goal.team});
     }
     private void showPendingScorer(){
         if(!uiStarted||view==null||view.state==null||scorerDialog!=null||isFinishing()||
@@ -825,26 +836,43 @@ public final class MainActivity extends Activity {
         TextView text=label("Recorded: "+view.actionText,15,navy,true);
         text.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
-        if(MatchPresentation.showUndo(view.actionId,view.editable,age)){
-            String id=view.actionId;
-            Button undo=makeButton("Undo",()->run(s->s.undoAction(id),false),true);
-            row.addView(undo,dp(76),dp(44));
-        }
         actionBanner=row;top.addView(row,-1,-2);
         ui.postDelayed(()->{if(actionBanner==row&&bannerAt==stamp)row.setVisibility(View.GONE);},5000-age);
+    }
+    @SuppressWarnings("deprecation")
+    private void applySafeArea(View shell,WindowInsets insets){
+        int left,topInset,right,bottom;
+        if(Build.VERSION.SDK_INT>=30){
+            android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|
+                WindowInsets.Type.displayCutout());
+            left=safe.left;topInset=safe.top;right=safe.right;bottom=safe.bottom;
+        }else{
+            left=insets.getSystemWindowInsetLeft();topInset=insets.getSystemWindowInsetTop();
+            right=insets.getSystemWindowInsetRight();bottom=insets.getSystemWindowInsetBottom();
+            if(Build.VERSION.SDK_INT>=28&&insets.getDisplayCutout()!=null){
+                android.view.DisplayCutout cut=insets.getDisplayCutout();
+                left=Math.max(left,cut.getSafeInsetLeft());topInset=Math.max(topInset,cut.getSafeInsetTop());
+                right=Math.max(right,cut.getSafeInsetRight());bottom=Math.max(bottom,cut.getSafeInsetBottom());
+            }
+        }
+        if(shell.getPaddingLeft()!=left||shell.getPaddingTop()!=topInset||
+           shell.getPaddingRight()!=right||shell.getPaddingBottom()!=bottom)
+            shell.setPadding(left,topInset,right,bottom);
     }
     private void render(){
         if(isFinishing())return;
         renderedKey=uiKey(view);
         int old=scroll==null?0:scroll.getScrollY();
         if(scroll==null){
-            LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout shell=new LinearLayout(this);screenShell=shell;shell.setOrientation(LinearLayout.VERTICAL);
+            shell.setOnApplyWindowInsetsListener((v,insets)->{applySafeArea(v,insets);return insets;});
             shell.setBackgroundColor(0xfff1f4f6);
             top=new LinearLayout(this);top.setOrientation(LinearLayout.VERTICAL);
             top.setPadding(dp(16),dp(6),dp(16),dp(4));shell.addView(top,-1,-2);
             scroll=new ScrollView(this);scroll.setFillViewport(true);
             body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(8),dp(16),dp(28));
             scroll.addView(body);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(shell);
+            shell.requestApplyInsets();
         }else {body.removeAllViews();top.removeAllViews();}
         actionBanner=null;
         scoreLine=clock=periodClock=penaltyClock=totalClock=breakClock=cornerClock=healthLine=linkLine=null;
@@ -858,7 +886,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 6.1",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 6.2",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);if(view==null||view.state==null)body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -978,9 +1006,6 @@ public final class MainActivity extends Activity {
             if(entries.isEmpty())body.addView(label("No events recorded",14,muted,false));
             for(MatchLogExport.Entry e:entries)timelineRow(MatchLogExport.clockTime(e.wall),
                 MatchLogExport.time(e.match),"P"+e.period+" "+MatchLogExport.time(e.periodTime),e.action,false);
-            boolean unassignedGoal=false;
-            for(Edit e:m.incidents().values())if(e.kind.equals("GOAL")&&e.target.isEmpty())unassignedGoal=true;
-            if(unassignedGoal&&enabled&&PlayerPromptPolicy.enabled(playerPromptSeconds()))button("Add goal scorer",this::addGoalScorer,true);
             button("Share match log",this::shareMatchLog,true);
         }
         gap(12);if(view.state==null)body.addView(label("Link operators",19,navy,true));

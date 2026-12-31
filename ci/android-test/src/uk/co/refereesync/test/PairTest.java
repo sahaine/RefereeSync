@@ -132,7 +132,35 @@ public class PairTest extends Instrumentation {
   }catch(Exception ignored){}});
   if(!ok.get())throw new Exception("Match format presets missing");
  }
+ void checkSafeArea(boolean requireCutout)throws Exception{
+  AtomicReference<String> error=new AtomicReference<>();
+  runOnMainSync(()->{try{
+   View shell=(View)get(activity,"screenShell"),header=(View)get(activity,"top");
+   if(shell==null||header==null)throw new Exception("Screen shell missing");
+   WindowInsets in=activity.getWindow().getDecorView().getRootWindowInsets();
+   if(in==null)throw new Exception("Window insets unavailable");
+   int l=0,t=0,r=0,b=0;
+   if(android.os.Build.VERSION.SDK_INT>=30){
+    android.graphics.Insets safe=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+    l=safe.left;t=safe.top;r=safe.right;b=safe.bottom;
+   }else{
+    l=in.getSystemWindowInsetLeft();t=in.getSystemWindowInsetTop();
+    r=in.getSystemWindowInsetRight();b=in.getSystemWindowInsetBottom();
+    if(android.os.Build.VERSION.SDK_INT>=28&&in.getDisplayCutout()!=null){
+     android.view.DisplayCutout c=in.getDisplayCutout();
+     l=Math.max(l,c.getSafeInsetLeft());t=Math.max(t,c.getSafeInsetTop());
+     r=Math.max(r,c.getSafeInsetRight());b=Math.max(b,c.getSafeInsetBottom());
+    }
+   }
+   if(requireCutout&&(android.os.Build.VERSION.SDK_INT<28||in.getDisplayCutout()==null))
+    throw new Exception("Emulated display cutout not reported");
+   if(shell.getPaddingLeft()<l||shell.getPaddingTop()<t||shell.getPaddingRight()<r||shell.getPaddingBottom()<b)
+    throw new Exception("Pinned header shell does not respect system/cutout insets: "+l+","+t+","+r+","+b);
+  }catch(Exception e){error.set(e.toString());}});
+  if(error.get()!=null)throw new Exception(error.get());
+ }
  void pairedLayoutAndStableClock()throws Exception{
+  checkSafeArea(false);
   AtomicReference<Object> clockRef=new AtomicReference<>();
   runOnMainSync(()->{try{
    View root=activity.getWindow().getDecorView();
@@ -165,6 +193,8 @@ public class PairTest extends Instrumentation {
    }
    if(button(root,"Corner re-award · Home")!=null||button(root,"Corner re-award · Away")!=null)
     throw new Exception("Corner re-award option should be hidden");
+   if(button(root,"Add goal scorer")!=null||button(root,"Undo")!=null)
+      throw new Exception("Unexpected extra action buttons");
    Button undo=button(root,"Undo last event"),goal=button(root,"GOAL · Home");
    if(undo==null||goal==null)throw new Exception("Event controls missing");
    ViewGroup parent=(ViewGroup)undo.getParent();
@@ -240,6 +270,7 @@ public class PairTest extends Instrumentation {
    if(!clicked.get())Thread.sleep(300);
   }
   if(!clicked.get())throw new Exception("UI button unavailable: "+label);
+  if(label.startsWith("GOAL · "))completePlayerPrompt(true,false);
   if(label.startsWith("GREEN · ")||label.startsWith("YELLOW · ")||label.startsWith("RED · "))
    completePlayerPrompt(false,label.startsWith("GREEN")||label.startsWith("YELLOW"));
   if(label.startsWith("Sub · "))completeSubstitution();
@@ -344,6 +375,16 @@ public class PairTest extends Instrumentation {
       call(session,"edit",new Class[]{String.class,String.class,String.class},"GOAL","A","");return null;});
     waitFor("seed goal",()->score("A")==1);
     result.putString("result","PASS seed-recovery");finish(Activity.RESULT_OK,result);return;
+   }
+   if("safearea".equals(role)){
+    waitMs=30000;
+    waitFor("safe area screen ready",()->{
+     AtomicBoolean ok=new AtomicBoolean();
+     runOnMainSync(()->{try{ok.set(get(activity,"screenShell")!=null&&activity.hasWindowFocus());}catch(Exception ignored){}});
+     return ok.get();
+    });
+    checkSafeArea("true".equals(args.getString("requireCutout")));
+    result.putString("result","PASS safearea");finish(Activity.RESULT_OK,result);return;
    }
    if("field".equals(role)){
     waitMs=30000;
