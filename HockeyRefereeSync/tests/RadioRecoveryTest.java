@@ -21,6 +21,9 @@ public final class RadioRecoveryTest {
    new TransportPolicy.Option("W:peer",TransportPolicy.Route.LOCAL,100),
    new TransportPolicy.Option("B:peer",TransportPolicy.Route.RADIO,100),
    new TransportPolicy.Option("I:peer",TransportPolicy.Route.INTERNET,-1)),101).get(0).key.equals("I:peer"),"internet fallback");
+  check(TransportPolicy.relayRetryDelay(0)==5000&&TransportPolicy.relayRetryDelay(1)==10000&&
+   TransportPolicy.relayRetryDelay(2)==20000&&TransportPolicy.relayRetryDelay(100)==30000&&
+   TransportPolicy.relayRetryDelay(-1)==5000,"bounded cloud retry backoff");
   System.out.println("PASS radio lifecycle decisions, cooldown reset and fallback ordering (not physical radios)");
  }
 }

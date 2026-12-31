@@ -7,6 +7,10 @@ import java.util.*;
 final class TransportPolicy {
     enum Route { LOCAL, RADIO, INTERNET }
     enum RadioAction { LISTEN, SEARCH, CACHE, NONE }
+    // Retry the optional cloud route without flooding the network.
+    static long relayRetryDelay(int attempt){
+        return Math.min(30000L,5000L<<Math.min(Math.max(0,attempt),3));
+    }
     static RadioAction radioRestored(boolean host,boolean linked,boolean local){
         if(host)return RadioAction.LISTEN;
         if(!linked)return RadioAction.SEARCH;

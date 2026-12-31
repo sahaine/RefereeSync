@@ -111,7 +111,6 @@ echo "PASS: installed apps confirmed matching short codes and exchanged goals"
 for dev in emulator-5554 emulator-5556; do "$ADB" -s "$dev" shell pm clear uk.co.refereesync.prototype >/dev/null; done
 # Transport-independent handshake on the installed apps. The test injects a
 # loopback route because the two emulator radios do not share a real LAN.
-"$ADB" -s emulator-5554 emu redir add tcp:38943:38943
 "$ADB" -s emulator-5554 shell am instrument -w -r -e role nearhost uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/nh" 2>&1 & host=$!
 nearid=""
 for i in $(seq 1 120); do
@@ -121,7 +120,12 @@ for i in $(seq 1 120); do
  sleep 2
 done
 [[ ${#nearid} == 32 ]] || { echo "Nearby host timed out"; exit 1; }
-timeout 150 "$ADB" -s emulator-5556 shell am instrument -w -r -e role nearguest -e id "$nearid" -e ip 10.0.2.2 uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/ng" 2>&1 || {
+nearip="$ip"
+if [[ "$nearip" == "10.0.2.2" ]] || ! timeout 8 "$ADB" -s emulator-5556 shell "echo | nc -w 3 $nearip 38943" >/dev/null 2>&1; then
+ "$ADB" -s emulator-5554 emu redir add tcp:38943:38943
+ nearip=10.0.2.2
+fi
+timeout 150 "$ADB" -s emulator-5556 shell am instrument -w -r -e role nearguest -e id "$nearid" -e ip "$nearip" uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/ng" 2>&1 || {
  grep -E '^INSTRUMENTATION_(RESULT: result=|STATUS: fieldStage=)' "$TMP/nh" "$TMP/ng" | cut -c1-350 || true
  echo "Nearby guest instrumentation timed out"; exit 1;
 }

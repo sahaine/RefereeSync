@@ -458,6 +458,10 @@ public class PairTest extends Instrumentation {
     else{waitFor("host score",()->score("A")==1);click("GOAL · Away");waitFor("guest score",()->score("B")==1&&pending()==0);}
     waitFor("both scores",()->score("A")==1&&score("B")==1);
     status("fieldStage","both scores observed");
+    waitFor("automatic authenticated Cloudflare route",()->"Internet relay".equals(
+      engine(s->call(get(s,"nearby"),"route",new Class[]{}))));
+    waitFor("scores retained after cloud switch",()->score("A")==1&&score("B")==1&&ready());
+    status("fieldStage","cloud route confirmed");
     Thread.sleep(3000);
     result.putString("result","PASS "+role);finish(Activity.RESULT_OK,result);return;
    }

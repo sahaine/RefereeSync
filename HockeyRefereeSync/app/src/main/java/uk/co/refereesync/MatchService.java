@@ -405,6 +405,10 @@ public final class MatchService extends Service implements MatchTransport.Listen
         if(independentMode||!fatal.isEmpty()||session.state!=null||!code.matches("[A-F0-9]{32}"))return;
         stopLink();active=internet;session.notice="Connecting to internet room";internet.join(code);
     }
+    boolean canSwitchTransport(){
+        return !taskClosing&&fatal.isEmpty()&&session!=null&&session.ready&&
+            !session.frozen&&!session.hasUnresolvedWork();
+    }
     void refreshDiscovery(){
         if(active==nearby&&nearby!=null)nearby.refreshLocation();
     }

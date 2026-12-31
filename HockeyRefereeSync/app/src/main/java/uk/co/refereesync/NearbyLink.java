@@ -29,7 +29,8 @@ final class NearbyLink implements MatchTransport {
     private volatile byte[] token,id;
     private volatile Channel current;
     private volatile Closeable pending;
-    private volatile RelayWebSocket relayWaiting;
+    private volatile RelayWebSocket relayWaiting,relayProbe;
+    private boolean relayAttempt; // engine thread only
     private volatile android.location.Location location;
     private Runnable cancelLocation=()->{};
     private volatile String relayHostKey="";
@@ -139,7 +140,8 @@ final class NearbyLink implements MatchTransport {
         synchronized(this){
             generation++;hosting=false;searching=false;joining=false;retry++;
             gate.decide(false);close(pending);pending=null;
-            close(relayWaiting);relayWaiting=null;relayHostKey="";location=null;online.clear();
+            close(relayWaiting);relayWaiting=null;close(relayProbe);relayProbe=null;relayAttempt=false;
+            relayHostKey="";location=null;online.clear();
             cancelLocation.run();cancelLocation=()->{};
             Channel c=current;current=null;if(c!=null)close(c.frames);
             close(server);server=null;close(btServer);btServer=null;
@@ -388,6 +390,52 @@ final class NearbyLink implements MatchTransport {
             }
         },"nearby-connect").start();
     }
+    /** Try the authenticated cloud route even when a direct link is working.
+     * Never discard the working link merely because an Internet attempt failed. */
+    private void tryInternet(int g,Channel direct,int attempt){
+        if(g!=generation||hosting||token==null||current!=direct||direct==null||
+           "Internet relay".equals(direct.route)||relayAttempt||joining)return;
+        // Do not interrupt an in-flight edit or ownership handover.
+        if(listener instanceof MatchService&&!((MatchService)listener).canSwitchTransport()){
+            engine.postDelayed(()->tryInternet(g,direct,attempt),1500);return;
+        }
+        final byte[] previous=token,expected=id;
+        relayAttempt=true;joining=true;
+        new Thread(()->{
+            RelayWebSocket ws=null;
+            try{
+                ws=RelayWebSocket.open(RelayDiscovery.BASE,TlsChannel.hex(expected),
+                    RelayDiscovery.resumeKey(previous),"C");
+                final RelayWebSocket candidate=ws;
+                synchronized(this){
+                    if(g!=generation||current!=direct){close(ws);return;}
+                    relayProbe=ws;
+                }
+                engine.postDelayed(()->{if(g==generation&&relayProbe==candidate)close(candidate);},10000);
+                ws.awaitPeer(4500);
+                LinkHandshake.Result r=LinkHandshake.guest(ws.input(),new BufferedOutputStream(ws.output(),4096),
+                    ws,expected,previous,gate,this::changed);
+                synchronized(this){
+                    if(g!=generation||(current!=direct&&current!=null)){close(ws);return;}
+                    relayProbe=null;
+                }
+                DiagLog.i("NEARBY","Authenticated Internet relay available; switching route");
+                install(g,ws,r,previous,"Internet relay","I:"+TlsChannel.hex(expected));
+                ws=null;
+            }catch(Exception e){
+                DiagLog.i("NEARBY","Internet relay unavailable; keeping direct link");
+            }finally{
+                close(ws);
+                engine.post(()->{
+                    if(g!=generation)return;
+                    relayProbe=null;relayAttempt=false;joining=false;
+                    if(current==direct)engine.postDelayed(()->tryInternet(g,direct,attempt+1),
+                        TransportPolicy.relayRetryDelay(attempt));
+                    else if(current==null&&token!=null){resume(g);scheduleResume(g);}
+                });
+            }
+        },"nearby-internet-attempt").start();
+    }
     private void install(int g,Closeable socket,LinkHandshake.Result r,byte[] previous,String route,String key){
         Channel c=new Channel(r.frames,route,key),old;
         synchronized(this){
@@ -409,6 +457,8 @@ final class NearbyLink implements MatchTransport {
             if(!hosting){
                 lan.stop();
                 scheduleRadioStop(g);
+                if(!"Internet relay".equals(c.route))
+                    engine.postDelayed(()->tryInternet(g,c,0),1500);
             }
             listener.opened("Nearby link","nearby");
         });
