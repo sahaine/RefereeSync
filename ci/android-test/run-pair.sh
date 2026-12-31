@@ -102,13 +102,17 @@ for i in $(seq 1 120); do
  sleep 2
 done
 [[ ${#nearid} == 32 ]] || { echo "Nearby host timed out"; exit 1; }
-timeout 240 "$ADB" -s emulator-5556 shell am instrument -w -r -e role nearguest -e id "$nearid" -e ip 10.0.2.2 uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/ng" 2>&1
+timeout 150 "$ADB" -s emulator-5556 shell am instrument -w -r -e role nearguest -e id "$nearid" -e ip 10.0.2.2 uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/ng" 2>&1 || {
+ grep -E '^INSTRUMENTATION_(RESULT: result=|STATUS: fieldStage=)' "$TMP/nh" "$TMP/ng" | cut -c1-350 || true
+ echo "Nearby guest instrumentation timed out"; exit 1;
+}
 wait "$host" || true
 a=$(sed -n 's/^INSTRUMENTATION_STATUS: nearCode=\([0-9]*\).*/\1/p' "$TMP/nh" | tr -d '\r' | head -1)
 b=$(sed -n 's/^INSTRUMENTATION_STATUS: nearCode=\([0-9]*\).*/\1/p' "$TMP/ng" | tr -d '\r' | head -1)
 [[ ${#a} == 6 && "$a" == "$b" ]] || { echo "Nearby codes differ"; exit 1; }
 grep -q 'result=PASS nearhost' "$TMP/nh" && grep -q 'result=PASS nearguest' "$TMP/ng" || {
  grep -E '^INSTRUMENTATION_RESULT: result=' "$TMP/nh" "$TMP/ng" | cut -c1-350 || true
+ grep -E '^INSTRUMENTATION_STATUS: fieldStage=' "$TMP/nh" "$TMP/ng" | cut -c1-350 || true
  echo "Nearby test failed"; exit 1;
 }
 unset nearid a b

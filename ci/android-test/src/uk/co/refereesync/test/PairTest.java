@@ -178,6 +178,7 @@ public class PairTest extends Instrumentation {
    }
    boolean nearHost="nearhost".equals(role),nearGuest="nearguest".equals(role);
    if(nearHost||nearGuest){
+    waitMs=45000;status("fieldStage","nearby start");
     if(nearHost){
      engine(s->{call(s,"startNearbyHost",new Class[]{});return null;});
      AtomicReference<String> id=new AtomicReference<>();
@@ -187,7 +188,7 @@ public class PairTest extends Instrumentation {
       StringBuilder h=new StringBuilder();for(byte b:v)h.append(String.format(java.util.Locale.US,"%02X",b&255));
       id.set(h.toString());return true;
      });
-     status("nearId",id.get());
+     status("nearId",id.get());status("fieldStage","host listening");
     }else{
      String id=args.getString("id"),ip=args.getString("ip");
      if(id==null||ip==null)throw new Exception("missing nearby endpoint");
@@ -200,20 +201,21 @@ public class PairTest extends Instrumentation {
          android.bluetooth.BluetoothDevice.class,route);ctor.setAccessible(true);
      Object endpoint=ctor.newInstance("W:"+id,"Test match",ip,id,null,local);
      engine(s->{call(get(s,"nearby"),"join",new Class[]{cand},endpoint);return null;});
+     status("fieldStage","guest connecting");
     }
     AtomicReference<String> code=new AtomicReference<>();
     waitFor("nearby code",()->{
      String v=(String)engine(s->call(get(s,"nearby"),"confirmation",new Class[]{}));
      if(v==null||!v.matches("[0-9]{6}"))return false;code.set(v);return true;
     });
-    status("nearCode",code.get());
+    status("nearCode",code.get());status("fieldStage","code observed");
     engine(s->{call(s,"confirmLink",new Class[]{boolean.class},true);return null;});
-    waitFor("nearby ready",()->ready());
+    waitFor("nearby ready",()->ready());status("fieldStage","linked");
     if(nearHost){click("GOAL · Home");waitFor("guest score",()->score("B")==1);}
     else{waitFor("host score",()->score("A")==1);click("GOAL · Away");waitFor("guest score",()->score("B")==1&&pending()==0);}
     waitFor("both scores",()->score("A")==1&&score("B")==1);
-    waitMs=30000;
-    click("Run tests: physical guide");
+    status("fieldStage","both scores observed");waitMs=30000;
+    click("Run tests: physical guide");status("fieldStage","guide requested");
     waitFor("physical guide started",()->(Integer)engine(s->get(get(s,"fieldRun"),"step"))==0);
     Object pass=engine(s->{Object sample=call(s,"fieldSample",new Class[]{});
       return call(get(s,"fieldRun"),"canPass",new Class[]{sample.getClass()},sample);});
@@ -227,6 +229,7 @@ public class PairTest extends Instrumentation {
      return shown.get();
     });
     runOnMainSync(()->{try{((android.app.AlertDialog)get(activity,"fieldDialog")).dismiss();}catch(Exception ignored){}});
+    status("fieldStage","guide verified");
     // Keep the host alive until the guest has checked its guide as well.
     if(nearHost)Thread.sleep(12000);
     result.putString("result","PASS "+role);finish(Activity.RESULT_OK,result);return;
