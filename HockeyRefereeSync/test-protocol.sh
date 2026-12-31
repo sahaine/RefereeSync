@@ -57,3 +57,6 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/p
 java -cp build/protocol-test PlayerPromptTest
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/MatchLogExportTest.java
 java -cp build/protocol-test MatchLogExportTest
+
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/ShortCornerTest.java
+java -cp build/protocol-test ShortCornerTest

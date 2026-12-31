@@ -11,7 +11,7 @@ public final class MatchLogExport {
     }
     private static String team(String team){return team.equals("A")?"Home":"Away";}
     private static String details(MatchState.Edit e){
-        String text=team(e.team)+" "+e.kind;
+        String text=team(e.team)+" "+(e.kind.equals("SHORT_CORNER")?"Short corner":e.kind);
         if(!e.target.isEmpty()){
             text+=IncidentDetails.display(e.kind,e.target);
             long duration=IncidentDetails.penaltyMs(e.target);

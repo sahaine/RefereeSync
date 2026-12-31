@@ -412,6 +412,9 @@ public class PairTest extends Instrumentation {
       if("GOAL".equals(get(event,"kind"))&&"A".equals(get(event,"team")))goals++;
      return goals==2;
     });
+    waitFor("guest short corner",()->cards("SHORT_CORNER","B")==1);
+    click("Short corner · Home");
+    waitFor("home short corner",()->cards("SHORT_CORNER","A")==1&&confirmed());
     status("stage","host confirmed final score, card removal and integration projection");
    }else{
     String code=args.getString("code"),ip=args.getString("ip");
@@ -436,6 +439,9 @@ public class PairTest extends Instrumentation {
     waitFor("host clock paused",()->!running());
     click("Undo last incident");waitFor("undo confirmed",()->cards("YELLOW","B")==0&&pending()==0);
     waitFor("final host goal",()->score("A")==2);
+    click("Short corner · Away");
+    waitFor("away short corner",()->cards("SHORT_CORNER","B")==1&&pending()==0);
+    waitFor("home short corner synced",()->cards("SHORT_CORNER","A")==1);
     Thread.sleep(6000);status("stage","guest confirmed reconnect, clock and card undo");
    }
    result.putString("result","PASS "+(host?"host":"guest")+" score "+score("A")+":"+score("B"));

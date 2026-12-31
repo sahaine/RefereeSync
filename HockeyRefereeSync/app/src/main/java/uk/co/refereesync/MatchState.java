@@ -53,11 +53,12 @@ public final class MatchState {
         public Edit(String id,String kind,String team,String target,long at) {
             if(id==null || id.length()>80 || id.isEmpty() || at<0 || at>86400000L)
                 throw new IllegalArgumentException("Invalid edit");
-            if(!Arrays.asList("GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD","ANNOTATE").contains(kind))
+            if(!Arrays.asList("GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD","ANNOTATE","SHORT_CORNER").contains(kind))
                 throw new IllegalArgumentException("Invalid incident");
             if(!"A".equals(team) && !"B".equals(team)) throw new IllegalArgumentException("Invalid team");
             if(target==null || target.length()>80 || ("REMOVE".equals(kind)&&target.isEmpty()))
                 throw new IllegalArgumentException("Invalid target");
+            if(kind.equals("SHORT_CORNER")&&!target.isEmpty())throw new IllegalArgumentException("Short corner has no player details");
             if(kind.equals("ANNOTATE"))IncidentDetails.annotationId(target);
             else if(!kind.equals("REMOVE")&&!kind.equals("FORMAT")&&!kind.equals("PERIOD"))IncidentDetails.validate(kind,target);
             this.id=id;this.kind=kind;this.team=team;this.target=target;this.at=at;

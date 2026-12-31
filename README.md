@@ -78,3 +78,9 @@ lets the operator choose the destination; **Copy physical test report** can
 be pasted into a conversation instead. No report is uploaded automatically.
 Export one report from each phone. Restarting the guide replaces its local
 report after confirmation.
+
+### Short corners (v2.6)
+Use Short corner · Home or Away to record a penalty corner award. It appears
+in the match log and shared report, syncs to the other referee and can be
+undone. It does not change the score or automatically stop the clock. Record
+a goal separately if scored. Both devices must run the same protocol version.

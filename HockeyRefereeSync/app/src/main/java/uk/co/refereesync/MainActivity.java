@@ -550,7 +550,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 2.5",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 2.6",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -590,7 +590,9 @@ public final class MainActivity extends Activity {
                     button(kind+" · "+(team.equals("A")?"Home":"Away"),()->quickIncident(kind,team),enabled);
             }
             for(String team:new String[]{"A","B"})
-                button("Sub · "+(team.equals("A")?"Home":"Away"),()->substitution(team),enabled);
+                button("Short corner · "+(team.equals("A")?"Home":"Away"),()->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
+            for(String team:new String[]{"A","B"})
+                button("Sub · +(team.equals("A")?"Home":"Away"),()->substitution(team),enabled);
             penaltyClock=label(penaltyText(m),14,muted,false);body.addView(penaltyClock);
             Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
             button("Undo last incident",()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null);
@@ -607,7 +609,7 @@ public final class MainActivity extends Activity {
                 if(m.clockEventsDropped>0)body.addView(label(m.clockEventsDropped+" older clock entries omitted",12,muted,false));
             }
             ArrayList<Edit> list=new ArrayList<>(m.incidents().values());Collections.reverse(list);
-            for(Edit e:list)body.addView(label(format(e.at)+" · "+e.team+" · "+e.kind+IncidentDetails.display(e.kind,e.target),14,navy,false));
+            for(Edit e:list)body.addView(label(format(e.at)+" · "+e.team+" · "+(e.kind.equals("SHORT_CORNER")?"Short corner":e.kind)+IncidentDetails.display(e.kind,e.target),14,navy,false));
             for(Edit e:m.log)if(e.kind.equals("FORMAT")||e.kind.equals("PERIOD"))
                 body.addView(label(format(e.at)+" · "+(e.kind.equals("FORMAT")?"Format "+e.target:"Period "+e.target+" started"),14,muted,false));
         }
