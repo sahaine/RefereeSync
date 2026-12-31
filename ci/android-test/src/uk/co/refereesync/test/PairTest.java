@@ -345,23 +345,23 @@ public class PairTest extends Instrumentation {
    }
    if("field".equals(role)){
     waitMs=30000;
-    click("Run tests: physical guide");
-    waitFor("physical guide started",()->(Integer)engine(s->get(get(s,"fieldRun"),"step"))==0);
-    waitFor("physical guide visible",()->{
-     AtomicBoolean shown=new AtomicBoolean();
-     runOnMainSync(()->{try{
+    waitFor("diagnostics hidden",()->{
+     AtomicBoolean ok=new AtomicBoolean();
+     runOnMainSync(()->{
       View root=activity.getWindow().getDecorView();
-      Button start=button(root,"Start match"),next=button(root,"Confirm & next");
-      shown.set(Boolean.TRUE.equals(get(activity,"fieldOpen"))&&activity.hasWindowFocus()&&
-        start!=null&&start.isEnabled()&&next!=null&&!next.isEnabled());
-     }catch(Exception ignored){}});
-     return shown.get();
+      ok.set(activity.hasWindowFocus()&&button(root,"Start match")!=null&&
+       button(root,"Run tests: physical guide")==null&&button(root,"Run automated scenarios")==null&&
+       button(root,"Simulate connection drop")==null&&button(root,"Open live diagnostics")==null&&
+       button(root,"Transfer metrics")==null&&button(root,"Share physical test report")==null&&
+       button(root,"Copy physical test report")==null&&button(root,"Clear diagnostic history")==null);
+     });return ok.get();
     });
-    Object pass=engine(s->{Object sample=call(s,"fieldSample",new Class[]{});
-      return call(get(s,"fieldRun"),"canPass",new Class[]{sample.getClass()},sample);});
-    if(Boolean.TRUE.equals(pass))throw new Exception("Unlinked guide incorrectly passed");
     click("Advanced connection options");
-    click("Hide physical guide");
+    runOnMainSync(()->{
+     View root=activity.getWindow().getDecorView();
+     if(button(root,"Run automated scenarios")!=null||button(root,"Open live diagnostics")!=null)
+       throw new RuntimeException("Diagnostics leaked into advanced controls");
+    });
     result.putString("result","PASS field");finish(Activity.RESULT_OK,result);return;
    }
    boolean nearHost="nearhost".equals(role),nearGuest="nearguest".equals(role);

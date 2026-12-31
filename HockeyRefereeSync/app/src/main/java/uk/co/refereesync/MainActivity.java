@@ -36,6 +36,8 @@ public final class MainActivity extends Activity {
     }
     private ScrollView scroll;
     private boolean wantWifiDetails=false,testsRunning=false,advanced=false;
+    // Lab diagnostics remain in source, hidden from operators.
+    private static final boolean SHOW_DIAGNOSTICS=false;
     private Runnable afterPermission,nearbyAction;
     private boolean nearbyHost;
     private static final int NEARBY_PERMISSION=31,DISCOVERABLE=32,ENABLE_NEARBY=33;
@@ -659,7 +661,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 4.5",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 4.6",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -793,6 +795,7 @@ public final class MainActivity extends Activity {
         }
         button("Disconnect transport",()->run(MatchService::end,false),view.connected||view.reconnecting);
         button("Work independently (new local copy)",()->confirm("Work independently?","This creates a separate match; changes will not merge automatically.",()->run(MatchService::independent,false)),m!=null);
+        if(SHOW_DIAGNOSTICS){
         gap(10);body.addView(label("Diagnostics",19,navy,true));
         button("Simulate connection drop",()->new AlertDialog.Builder(this).setTitle("Drop duration")
           .setItems(new String[]{"5 seconds","15 seconds","30 seconds"},(d,i)->run(s->s.simulate(new int[]{5,15,30}[i]),false)).show(),view.connected&&view.ready);
@@ -804,6 +807,7 @@ public final class MainActivity extends Activity {
         button("Run automated scenarios",this::scenarios,!testsRunning);
         button("Open live diagnostics",()->LogViewer.show(this),true);
         button("Clear diagnostic history",()->LogViewer.clear(this),true);
+        }
         gap(10);body.addView(label("Active matches run in a foreground service. Stop the connection from the notification when finished.",12,muted,false));
         updateLiveLabels();
         if(old>0)scroll.post(()->scroll.scrollTo(0,old));

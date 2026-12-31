@@ -123,17 +123,17 @@ grep -q 'result=PASS nearhost' "$TMP/nh" && grep -q 'result=PASS nearguest' "$TM
 }
 unset nearid a b
 echo "PASS: nearby link, same operator code and bidirectional goals"
-# Exercise the physical guide independently of the radio/connection timing.
+# Verify diagnostic controls are hidden from the operator screen.
 "$ADB" -s emulator-5554 shell am force-stop uk.co.refereesync.prototype
 timeout 60 "$ADB" -s emulator-5554 shell am instrument -w -r -e role field uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/field" 2>&1 || {
  grep -E '^INSTRUMENTATION_RESULT: result=' "$TMP/field" | cut -c1-350 || true
- echo "Physical guide instrumentation timed out"; exit 1;
+ echo "Diagnostics visibility test timed out"; exit 1;
 }
 grep -q 'result=PASS field' "$TMP/field" || {
  grep -E '^INSTRUMENTATION_RESULT: result=' "$TMP/field" | cut -c1-350 || true
- echo "Physical guide failed"; exit 1;
+ echo "Diagnostics visibility test failed"; exit 1;
 }
-echo "PASS: physical guide visible and unlinked state cannot pass"
+echo "PASS: diagnostics controls hidden"
 for dev in emulator-5554 emulator-5556; do
  "$ADB" -s "$dev" shell am force-stop uk.co.refereesync.prototype
  timeout 55 "$ADB" -s "$dev" shell am instrument -w -r -e role reset uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/reset" 2>&1 || {
