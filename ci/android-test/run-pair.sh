@@ -107,7 +107,10 @@ wait "$host" || true
 a=$(sed -n 's/^INSTRUMENTATION_STATUS: nearCode=\([0-9]*\).*/\1/p' "$TMP/nh" | tr -d '\r' | head -1)
 b=$(sed -n 's/^INSTRUMENTATION_STATUS: nearCode=\([0-9]*\).*/\1/p' "$TMP/ng" | tr -d '\r' | head -1)
 [[ ${#a} == 6 && "$a" == "$b" ]] || { echo "Nearby codes differ"; exit 1; }
-grep -q 'result=PASS nearhost' "$TMP/nh" && grep -q 'result=PASS nearguest' "$TMP/ng" || { echo "Nearby test failed"; exit 1; }
+grep -q 'result=PASS nearhost' "$TMP/nh" && grep -q 'result=PASS nearguest' "$TMP/ng" || {
+ grep -E '^INSTRUMENTATION_RESULT: result=' "$TMP/nh" "$TMP/ng" | cut -c1-350 || true
+ echo "Nearby test failed"; exit 1;
+}
 unset nearid a b
 echo "PASS: nearby link, same operator code and bidirectional goals"
 for dev in emulator-5554 emulator-5556; do

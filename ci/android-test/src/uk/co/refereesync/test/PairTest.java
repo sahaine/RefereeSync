@@ -194,6 +194,7 @@ public class PairTest extends Instrumentation {
     if(nearHost){click("GOAL · Home");waitFor("guest score",()->score("B")==1);}
     else{waitFor("host score",()->score("A")==1);click("GOAL · Away");waitFor("guest score",()->score("B")==1&&pending()==0);}
     waitFor("both scores",()->score("A")==1&&score("B")==1);
+    waitMs=30000;
     click("Run tests: physical guide");
     waitFor("physical guide started",()->(Integer)engine(s->get(get(s,"fieldRun"),"step"))==0);
     Object pass=engine(s->{Object sample=call(s,"fieldSample",new Class[]{});
@@ -208,6 +209,8 @@ public class PairTest extends Instrumentation {
      return shown.get();
     });
     runOnMainSync(()->{try{((android.app.AlertDialog)get(activity,"fieldDialog")).dismiss();}catch(Exception ignored){}});
+    // Keep the host alive until the guest has checked its guide as well.
+    if(nearHost)Thread.sleep(12000);
     result.putString("result","PASS "+role);finish(Activity.RESULT_OK,result);return;
    }
    boolean autoHost="autohost".equals(role),autoGuest="autoguest".equals(role);
