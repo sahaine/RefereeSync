@@ -24,6 +24,7 @@ public final class MainActivity extends Activity {
     private MatchService.ViewState view;
     private LinearLayout body;
     private TextView scoreLine,clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,healthLine,linkLine;
+    private Button cornerTaken;
     private String renderedKey="";
     private final LinkedHashMap<String,String[]> pendingPrompts=new LinkedHashMap<>();
     private AlertDialog scorerDialog;
@@ -544,6 +545,7 @@ public final class MainActivity extends Activity {
             long left=CornerDetails.remaining(corner.target,System.currentTimeMillis());
             boolean counting=CornerDetails.duration(corner.target)>0&&left>0;
             cornerClock.setVisibility(counting?View.VISIBLE:View.GONE);
+            if(cornerTaken!=null)cornerTaken.setVisibility(counting?View.VISIBLE:View.GONE);
             if(counting)setText(cornerClock,"Short corner · "+(corner.team.equals("A")?"Home":"Away")+
                 " · "+format((left+999)/1000*1000));
         }
@@ -718,6 +720,7 @@ public final class MainActivity extends Activity {
             scroll.addView(body);setContentView(scroll);
         }else body.removeAllViews();
         scoreLine=clock=periodClock=penaltyClock=totalClock=breakClock=cornerClock=healthLine=linkLine=null;
+        cornerTaken=null;
         LinearLayout heading=new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         ImageView mark=new ImageView(this);
@@ -727,7 +730,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 5.6",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 5.7",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -793,7 +796,13 @@ public final class MainActivity extends Activity {
             Edit corner=m.activeCorner();
             if(corner!=null&&!corner.target.isEmpty()){
                 cornerClock=label("",22,orange,true);body.addView(cornerClock);
-                button("Corner taken",()->run(s->s.session.edit("CORNER_END",corner.team,corner.id),false),enabled);
+                cornerTaken=makeButton("Corner taken",()->{
+                    if(cornerClock!=null)cornerClock.setVisibility(View.GONE);
+                    if(cornerTaken!=null)cornerTaken.setVisibility(View.GONE);
+                    run(s->s.session.edit("CORNER_END",corner.team,corner.id),false);
+                },enabled);
+                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(48));cp.topMargin=dp(5);
+                body.addView(cornerTaken,cp);
             }
             if(!view.review.isEmpty()){
                 body.addView(label("Not recorded: "+view.review,16,orange,true));
