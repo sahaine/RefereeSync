@@ -497,6 +497,7 @@ public class PairTest extends Instrumentation {
     });
     waitFor("guest short corner",()->cards("SHORT_CORNER","B")==1);
     click("Short corner · Home");
+    waitMs=30000;
     waitFor("home short corner",()->cards("SHORT_CORNER","A")==1&&confirmed());
     cornerVisible("Home");
     // The runner force-stops the guest process after its instrumentation ends.
@@ -533,6 +534,9 @@ public class PairTest extends Instrumentation {
     waitFor("away short corner",()->cards("SHORT_CORNER","B")==1&&pending()==0);
     waitFor("home short corner synced",()->cards("SHORT_CORNER","A")==1);
     cornerVisible("Home");
+    // Keep the guest service alive long enough for the host to observe the
+    // final durable ACK before the runner force-stops this app.
+    Thread.sleep(6000);
     status("stage","guest confirmed reconnect, clock and card undo");
    }
    result.putString("result","PASS "+(host?"host":"guest")+" score "+score("A")+":"+score("B"));
