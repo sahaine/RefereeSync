@@ -546,7 +546,7 @@ public final class MainActivity extends Activity {
             TextView text=label(name,15,navy,true);text.setGravity(Gravity.CENTER);
             row.addView(text,p);
         }
-        teamLabels=row;top.addView(row,rp);
+        teamLabels=row;body.addView(row,rp);
     }
     private void teamButtons(String title,Consumer<String> action,boolean enabled){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1052,14 +1052,14 @@ public final class MainActivity extends Activity {
             }
             LinearLayout timeColumn=new LinearLayout(this);timeColumn.setOrientation(LinearLayout.VERTICAL);
             timeColumn.setGravity(Gravity.CENTER_HORIZONTAL);
-            clock=label("",188,navy,true);clock.setSingleLine(true);clock.setGravity(Gravity.CENTER);
+            clock=label("",100,navy,true);clock.setSingleLine(true);clock.setGravity(Gravity.CENTER);
             clock.setTextScaleX(0.75f);
             // Fit the enlarged clock to the available width on narrow phones.
             float clockPx=clock.getPaint().getTextSize();
             float sampleWidth=clock.getPaint().measureText("00:00");
             float available=getResources().getDisplayMetrics().widthPixels-dp(32);
             int clockHeight=(int)Math.ceil(clockPx*Math.min(1f,available/Math.max(1f,sampleWidth))*1.35f);
-            clock.setAutoSizeTextTypeUniformWithConfiguration(40,188,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            clock.setAutoSizeTextTypeUniformWithConfiguration(36,100,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             timeColumn.addView(clock,new LinearLayout.LayoutParams(-1,clockHeight));
             scoreColumn.setGravity(Gravity.CENTER);
             scoreboard.addView(scoreColumn,new LinearLayout.LayoutParams(dp(210),-2));
@@ -1072,7 +1072,6 @@ public final class MainActivity extends Activity {
             periodRow.addView(periodClock,-2,-2);
             LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2,-2);tp.leftMargin=dp(10);
             periodRow.addView(totalClock,tp);top.addView(periodRow,-1,-2);
-            teamHeader();
             if(view.recovery){
                 top.addView(label("Match recovered and paused. Check the log before continuing.",15,orange,true));
                 if(view.canRecover)top.addView(makeButton("Continue recovered match independently",()->
@@ -1137,6 +1136,7 @@ public final class MainActivity extends Activity {
             if(m.canAdvance())button("Next period",()->run(s->s.session.edit("PERIOD","A",Integer.toString(m.period()+1)),false),
                 !view.frozen&&(view.editable||view.connected&&view.ready));
             gap(8);
+            teamHeader();
             teamButtons("GOAL",team->quickIncident("GOAL",team),enabled);
             inlineCardButtons(enabled);
             if(showShortCorners())teamButtons("SHORT",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
