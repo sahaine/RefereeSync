@@ -167,8 +167,31 @@ public final class MatchService extends Service implements MatchTransport.Listen
             lastProjection=key;
         }catch(RuntimeException e){DiagLog.w("INTEGRATION","snapshot observer failed cause="+e.getClass().getSimpleName());}
     }
+    private final MatchAlerts alerts=new MatchAlerts();
+    private void notifyAction(String message){
+        if(message.isEmpty())return;
+        ui.post(()->{
+            if(MainActivity.visible){
+                android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    !=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
+            NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+            if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(
+                new NotificationChannel("match-actions","Match actions",NotificationManager.IMPORTANCE_DEFAULT));
+            PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,"match-actions"):new Notification.Builder(this);
+            nm.notify(72,b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("RefereeSync")
+                .setContentText(message).setContentIntent(open).setAutoCancel(true)
+                .setOnlyAlertOnce(false).setVisibility(Notification.VISIBILITY_PRIVATE).build());
+        });
+    }
     private String lastSignature="";
     private void publish(){
+        notifyAction(alerts.update(session==null?null:session.state));
         publishProjection();
         String sig=signature();if(sig.equals(lastSignature))return;lastSignature=sig;
         ViewState v=new ViewState(this);latest.set(v);lastHealth=v.health;lastCode=v.code;

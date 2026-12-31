@@ -19,6 +19,7 @@ import uk.co.refereesync.MatchState.Edit;
 
 @SuppressLint("MissingPermission")
 public final class MainActivity extends Activity {
+    static volatile boolean visible;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private MatchService service;
     private MatchService.ViewState view;
@@ -95,11 +96,11 @@ public final class MainActivity extends Activity {
         render();
     }
     @Override protected void onStart(){
-        super.onStart();uiStarted=true;bindService(new Intent(this,MatchService.class),binding,BIND_AUTO_CREATE);ui.post(tick);
+        super.onStart();visible=true;uiStarted=true;bindService(new Intent(this,MatchService.class),binding,BIND_AUTO_CREATE);ui.post(tick);
         if(fieldOpen)startFieldPoll();
     }
     @Override protected void onStop(){
-        uiStarted=false;
+        visible=false;uiStarted=false;
         if(scorerDialog!=null){
             if(scorerActive!=null&&!scorerActive[1].equals("GOAL"))pendingPrompts.put(scorerActive[0],scorerActive);
             scorerDialog.dismiss();
