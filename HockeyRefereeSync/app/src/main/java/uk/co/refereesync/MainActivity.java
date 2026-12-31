@@ -530,10 +530,10 @@ public final class MainActivity extends Activity {
             b.setContentDescription(title+" · "+(team.equals("A")?"Home":"Away"));
             if(enabled){
                 int color=title.equals("GOAL")?0xff1565c0:title.equals("GREEN")?0xffa7e3b1:title.equals("YELLOW")?0xffffe69a:
-                    title.equals("RED")?0xfff5a6a6:title.equals("Short corner")?0xffd8c8f2:
+                    title.equals("RED")?0xfff5a6a6:title.equals("SHORT")?0xffd8c8f2:
                     title.equals("Sub")?0xfff6c6a8:0;
                 if(color!=0){b.setBackground(bg(color,10));b.setTextColor(title.equals("GOAL")?Color.WHITE:
-                    title.equals("Short corner")||title.equals("Sub")?Color.BLACK:navy);}
+                    title.equals("SHORT")||title.equals("Sub")?Color.BLACK:navy);}
             }
             row.addView(b,p);
         }
@@ -1029,7 +1029,7 @@ public final class MainActivity extends Activity {
             LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.HORIZONTAL);
             String clockLabel=m.clockButtonLabel();
             MatchControlButton.Icon clockIcon=m.running?MatchControlButton.Icon.PAUSE:MatchControlButton.Icon.START;
-            MatchControlButton[] icons={
+            MatchControlButton[] controlIcons={
                 new MatchControlButton(this,MatchControlButton.Icon.UNDO,"Undo last event",
                     ()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null),
                 new MatchControlButton(this,clockIcon,clockLabel,()->run(s->s.session.toggleClock(),false),view.clockAvailable),
@@ -1038,7 +1038,7 @@ public final class MainActivity extends Activity {
                 new MatchControlButton(this,MatchControlButton.Icon.REMOVE,"Remove 10 seconds",
                     ()->run(s->s.session.adjustTime(false),false),enabled)
             };
-            for(MatchControlButton icon:icons)controls.addView(icon,new LinearLayout.LayoutParams(0,-1,1));
+            for(MatchControlButton icon:controlIcons)controls.addView(icon,new LinearLayout.LayoutParams(0,-1,1));
             top.addView(controls,-1,dp(48));
             if(m.canConfigure())button("Match format · "+m.format()[0]+"x"+m.format()[1],this::configureFormat,!view.frozen&&(view.editable||view.connected&&view.ready));
             if(m.canAdvance())button("Next period",()->run(s->s.session.edit("PERIOD","A",Integer.toString(m.period()+1)),false),
@@ -1047,7 +1047,7 @@ public final class MainActivity extends Activity {
             teamHeader();
             teamButtons("GOAL",team->quickIncident("GOAL",team),enabled);
             cardShapes(enabled);
-            if(showShortCorners())teamButtons("Short corner",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
+            if(showShortCorners())teamButtons("SHORT",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
             if(showSubs())teamButtons("Sub",this::substitution,enabled);
             gap(8);body.addView(label("Match log",18,navy,true));
             timelineRow("Clock Time","Match Time","Period Time","Action",true);

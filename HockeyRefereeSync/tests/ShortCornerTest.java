@@ -13,7 +13,7 @@ public final class ShortCornerTest {
   p.c.edit("REMOVE","A",first.id);p.pump();
   check(p.h.state.incidents().size()==1&&p.c.state.incidents().size()==1,"undo synced");
   String out=MatchLogExport.text(p.h.state,"Connected",0);
-  check(out.contains("Home Short corner")&&out.contains("Away Short corner")&&out.contains("Removed Home Short corner"),"export audit");
+  check(out.contains("Home Short")&&out.contains("Away Short")&&out.contains("Removed Home Short"),"export audit");
   String state=Wire.pack("STATE",p.h.state.encode());
   MatchState copy=MatchState.decode(Wire.unpack(PacketCodec.decode(PacketCodec.encode(state)))[1],()->p.time);
   check(copy.incidents().size()==1&&copy.log.size()==3,"snapshot round trip");

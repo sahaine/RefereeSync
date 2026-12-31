@@ -36,7 +36,7 @@ public final class MatchLogExport {
                 MatchState.Edit award=prior.get(e.target);
                 long elapsed=goal.at-e.at;
                 if(award!=null&&award.kind.equals("SHORT_CORNER")&&!removed.contains(award.id)&&
-                   award.team.equals(goal.team)&&elapsed>=0&&elapsed<=30000)return "Short corner goal";
+                   award.team.equals(goal.team)&&elapsed>=0&&elapsed<=30000)return "Short goal";
                 return "Field goal";
             }
         }
@@ -45,7 +45,7 @@ public final class MatchLogExport {
     private static String details(MatchState m,MatchState.Edit e){
         if(e.kind.equals("ADJUST"))return e.target.equals("+10")?"Time added · 10s":"Time removed · 10s";
         if(e.kind.equals("SHORT_CORNER"))
-            return team(e.team)+" Short corner "+(!e.target.isEmpty()&&CornerDetails.duration(e.target)==0?"re-awarded":"awarded");
+            return team(e.team)+" Short "+(!e.target.isEmpty()&&CornerDetails.duration(e.target)==0?"re-awarded":"awarded");
         String text=team(e.team)+" "+(e.kind.equals("GOAL")?goalType(m,e):e.kind);
         if(!e.target.isEmpty()){
             text+=IncidentDetails.display(e.kind,e.target);
@@ -100,7 +100,7 @@ public final class MatchLogExport {
                 MatchState.Edit original=known.get(e.target);
                 action="Removed "+(original==null?"event":details(m,original));
             }else if(e.kind.equals("CORNER_END")){
-                action=team(e.team)+" Short corner taken";
+                action=team(e.team)+" Short taken";
             }else {
                 MatchState.Edit display=annotations.containsKey(e.id)?
                     new MatchState.Edit(e.id,e.kind,e.team,annotations.get(e.id),e.at,e.wallAt):e;

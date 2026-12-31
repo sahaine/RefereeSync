@@ -25,9 +25,9 @@ public final class TimelineCornerTest {
   check(CornerDetails.duration(h.state.activeCorner().target)==0,"reaward has no new timer");
   List<MatchLogExport.Entry> entries=MatchLogExport.timeline(h.state);
   check(entries.size()==5,"all events in timeline");
-  check(entries.get(4).action.equals("Clock started")&&entries.get(3).action.contains("Home Short corner awarded")&&
+  check(entries.get(4).action.equals("Clock started")&&entries.get(3).action.contains("Home Short awarded")&&
         entries.get(2).action.equals("Clock paused")&&entries.get(0).action.contains("re-awarded")&&
-        entries.get(1).action.contains("Short corner taken"),"newest first including paused clock");
+        entries.get(1).action.contains("Short taken"),"newest first including paused clock");
   check(entries.get(3).wall==1700000012000L&&entries.get(3).match==12000&&entries.get(3).periodTime==12000,"three clocks");
   MatchState decoded=MatchState.decode(Wire.unpack(PacketCodec.decode(PacketCodec.encode(Wire.pack("STATE",h.state.encode()))))[1],()->mono[0]);
   check(MatchLogExport.timeline(decoded).get(3).wall==entries.get(3).wall,"snapshot wall time");

@@ -85,7 +85,7 @@ public class PairTest extends Instrumentation {
     boolean expired=!target.isEmpty()&&System.currentTimeMillis()-Long.parseLong(target.split(":")[1])>=40000;
     boolean correct=countdown!=null&&(expired?countdown.getVisibility()==View.GONE:
         countdown.getVisibility()==View.VISIBLE&&countdown.getText().toString().contains("Short corner"));
-    ok.set(correct&&hasText(root,team+" Short corner awarded")&&hasText(root,"Clock Time")&&hasText(root,"Period Time"));
+    ok.set(correct&&hasText(root,team+" Short awarded")&&hasText(root,"Clock Time")&&hasText(root,"Period Time"));
    }catch(Exception ignored){}});
    if(!ok.get())Thread.sleep(250);
   }
@@ -548,7 +548,7 @@ public class PairTest extends Instrumentation {
      return goals==2;
     });
     waitFor("guest short corner",()->cards("SHORT_CORNER","B")==1);
-    click("Short corner · Home");
+    click("SHORT · Home");
     waitMs=30000;
     waitFor("home short corner",()->cards("SHORT_CORNER","A")==1&&confirmed());
     cornerVisible("Home");
@@ -582,7 +582,7 @@ public class PairTest extends Instrumentation {
     waitFor("host clock paused",()->!running());
     click("Undo last event");waitFor("undo confirmed",()->cards("YELLOW","B")==0&&pending()==0);
     waitFor("final host goal",()->score("A")==2);
-    click("Short corner · Away");
+    click("SHORT · Away");
     waitFor("away short corner",()->cards("SHORT_CORNER","B")==1&&pending()==0);
     waitFor("home short corner synced",()->cards("SHORT_CORNER","A")==1);
     cornerVisible("Home");

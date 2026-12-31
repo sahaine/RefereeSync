@@ -14,7 +14,7 @@ public final class GoalClassificationTest {
  public static void main(String[] args)throws Exception{
   for(long delta:new long[]{0,29999,30000,30001,45000}){
    MatchState m=setup();MatchState.Edit goal=add(m,"GOAL","A",IncidentDetails.player("9",0),10000+delta);
-   String expected=delta<=30000?"Short corner goal":"Field goal";
+   String expected=delta<=30000?"Short goal":"Field goal";
    check(MatchLogExport.goalType(m,goal).equals(expected),"boundary "+delta);
    check(MatchLogExport.text(m,"Synced",0).contains("Home "+expected+" · #9"),"export "+delta);
    MatchState copy=MatchState.decode(m.encode(),()->0L);
