@@ -84,7 +84,7 @@ public class PairTest extends Instrumentation {
     // Slow emulator runs can legitimately outlast the 40-second countdown.
     boolean expired=!target.isEmpty()&&System.currentTimeMillis()-Long.parseLong(target.split(":")[1])>=40000;
     boolean correct=countdown!=null&&(expired?countdown.getVisibility()==View.GONE:
-        countdown.getVisibility()==View.VISIBLE&&countdown.getText().toString().contains("Short corner"));
+        countdown.getVisibility()==View.VISIBLE&&countdown.getText().toString().contains("Short ·"));
     ok.set(correct&&hasText(root,team+" Short awarded")&&hasText(root,"Clock Time")&&hasText(root,"Match Time")&&!hasText(root,"Period Time"));
    }catch(Exception ignored){}});
    if(!ok.get())Thread.sleep(250);
@@ -240,7 +240,7 @@ public class PairTest extends Instrumentation {
    View penalty=(View)get(activity,"penaltyClock"),total=(View)get(activity,"totalClock");
    if(penalty==null||total==null||!(penalty.getParent() instanceof View))
      throw new Exception("Penalties must be pinned");
-   ViewGroup header=(ViewGroup)total.getParent();
+   ViewGroup header=(ViewGroup)((View)total.getParent()).getParent();
    View penaltyRow=(View)penalty.getParent();
    Button pause=button(root,"Pause timer");
    ViewGroup exitRow=(ViewGroup)end.getParent();
@@ -253,14 +253,17 @@ public class PairTest extends Instrumentation {
    if(scoreLine==null||clockLine==null)throw new Exception("Score or clock missing");
    ViewGroup homeColumn=(ViewGroup)scoreLine.getParent(),scoreColumn=(ViewGroup)homeColumn.getParent();
    ViewGroup timeColumn=(ViewGroup)clockLine.getParent(),board=(ViewGroup)scoreColumn.getParent();
-   TextView homeLabel=(TextView)homeColumn.getChildAt(0);
    TextView period=(TextView)get(activity,"periodClock"),timer=(TextView)clockLine;
    if((period.getGravity()&android.view.Gravity.HORIZONTAL_GRAVITY_MASK)!=android.view.Gravity.CENTER_HORIZONTAL||
       (timer.getGravity()&android.view.Gravity.HORIZONTAL_GRAVITY_MASK)!=android.view.Gravity.CENTER_HORIZONTAL)
      throw new Exception("Timer must be centred");
    if(!"0".contentEquals(((TextView)scoreLine).getText()))throw new Exception("Zero score must not be padded");
-   if(!"HOME".contentEquals(homeLabel.getText())||scoreColumn.getChildCount()!=3)
-     throw new Exception("Score labels not aligned with digits");
+   ViewGroup teamLabels=(ViewGroup)get(activity,"teamLabels");
+   if(teamLabels==null||teamLabels.getChildCount()!=2||
+      !"HOME".contentEquals(((TextView)teamLabels.getChildAt(0)).getText())||
+      !"AWAY".contentEquals(((TextView)teamLabels.getChildAt(1)).getText())||
+      period.getParent()!=total.getParent()||scoreColumn.getChildCount()!=3||homeColumn.getChildCount()!=1)
+     throw new Exception("Team labels or period summary misplaced");
    if(timeColumn.getParent()!=board||board.indexOfChild(scoreColumn)>=board.indexOfChild(timeColumn))
      throw new Exception("Score must be above running clock");
    clockRef.set(get(activity,"clock"));

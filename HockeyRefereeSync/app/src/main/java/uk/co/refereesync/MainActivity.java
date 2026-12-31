@@ -25,6 +25,7 @@ public final class MainActivity extends Activity {
     private MatchService.ViewState view;
     private LinearLayout body,top,screenShell;
     private TextView scoreLine,clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,healthLine,linkLine;
+    private LinearLayout teamLabels;
     private TextView homePenalty,awayPenalty;
     private LinearLayout penaltyRow;
     private Button cornerTaken;
@@ -539,13 +540,13 @@ public final class MainActivity extends Activity {
     private void teamHeader(){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(6);
-        for(String name:new String[]{"Home","Away"}){
+        for(String name:new String[]{"HOME","AWAY"}){
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
-            if(name.equals("Away"))p.leftMargin=dp(6);
+            if(name.equals("AWAY"))p.leftMargin=dp(6);
             TextView text=label(name,15,navy,true);text.setGravity(Gravity.CENTER);
             row.addView(text,p);
         }
-        body.addView(row,rp);
+        teamLabels=row;top.addView(row,rp);
     }
     private void teamButtons(String title,Consumer<String> action,boolean enabled){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
@@ -667,8 +668,7 @@ public final class MainActivity extends Activity {
             boolean counting=CornerDetails.duration(corner.target)>0&&left>0;
             cornerClock.setVisibility(counting?View.VISIBLE:View.GONE);
             if(cornerTaken!=null)cornerTaken.setVisibility(counting?View.VISIBLE:View.GONE);
-            if(counting)setText(cornerClock,"Short corner · "+(corner.team.equals("A")?"Home":"Away")+
-                " · "+format((left+999)/1000*1000));
+            if(counting)setText(cornerClock,"Short · "+format((left+999)/1000*1000));
         }
         updateHealthLine();
     }
@@ -692,8 +692,8 @@ public final class MainActivity extends Activity {
                     android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 b.append(" ");
                 int start=b.length();
-                b.append(MatchState.teamMark(e.team)).append(IncidentDetails.display(e.kind,e.target))
-                    .append(" · ");
+                String detail=IncidentDetails.display(e.kind,e.target);
+                if(!detail.isEmpty())b.append(detail.substring(3)).append(" · ");
                 if(left<=0)b.append("-").append(format((-left)/1000*1000));
                 else b.append(format((left+999)/1000*1000));
                 // Darker shades of the card colours remain legible on the light background.
@@ -708,9 +708,8 @@ public final class MainActivity extends Activity {
     private void updatePenaltySide(TextView button,MatchState m,String team){
         if(button==null)return;
         CharSequence penalties=penaltyText(m,team);
-        String heading=team.equals("A")?"HOME":"AWAY";
         android.text.SpannableStringBuilder text=new android.text.SpannableStringBuilder();
-        if(penalties.length()>0)text.append(heading).append("\n").append(penalties);
+        if(penalties.length()>0)text.append(penalties);
         if(!text.toString().contentEquals(button.getText())||!penaltyStyle.equals(button.getTag())){
             button.setText(text);button.setTag(penaltyStyle);
         }
@@ -1040,8 +1039,6 @@ public final class MainActivity extends Activity {
                     scoreColumn.addView(colon,new LinearLayout.LayoutParams(dp(14),-2));
                 }
                 LinearLayout side=new LinearLayout(this);side.setOrientation(LinearLayout.VERTICAL);
-                TextView title=label(team.equals("A")?"HOME":"AWAY",12,muted,true);
-                title.setGravity(Gravity.CENTER);side.addView(title,-1,-2);
                 TextView digits=label(String.format(Locale.UK,"%d",m.score(team)),52,0xff1565c0,true);
                 digits.setGravity(Gravity.CENTER);digits.setSingleLine(true);
                 digits.setAutoSizeTextTypeUniformWithConfiguration(24,52,1,android.util.TypedValue.COMPLEX_UNIT_SP);
@@ -1049,19 +1046,28 @@ public final class MainActivity extends Activity {
                 scoreColumn.addView(side,new LinearLayout.LayoutParams(0,-2,1));
             }
             LinearLayout timeColumn=new LinearLayout(this);timeColumn.setOrientation(LinearLayout.VERTICAL);
-            timeColumn.setGravity(Gravity.END);
-            periodClock=label(periodText(m),13,muted,true);periodClock.setGravity(Gravity.END);timeColumn.addView(periodClock,-1,-2);
-            clock=label("",52,navy,true);clock.setSingleLine(true);
-            clock.setAutoSizeTextTypeUniformWithConfiguration(24,52,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-            clock.setGravity(Gravity.END);timeColumn.addView(clock,-1,-2);
+            timeColumn.setGravity(Gravity.CENTER_HORIZONTAL);
+            clock=label("",188,navy,true);clock.setSingleLine(true);clock.setGravity(Gravity.CENTER);
+            clock.setTextScaleX(0.75f);
+            // Fit the enlarged clock to the available width on narrow phones.
+            float clockPx=clock.getPaint().getTextSize();
+            float sampleWidth=clock.getPaint().measureText("00:00");
+            float available=getResources().getDisplayMetrics().widthPixels-dp(32);
+            int clockHeight=(int)Math.ceil(clockPx*Math.min(1f,available/Math.max(1f,sampleWidth))*1.35f);
+            clock.setAutoSizeTextTypeUniformWithConfiguration(40,188,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            timeColumn.addView(clock,new LinearLayout.LayoutParams(-1,clockHeight));
             scoreColumn.setGravity(Gravity.CENTER);
             scoreboard.addView(scoreColumn,new LinearLayout.LayoutParams(dp(210),-2));
-            timeColumn.setGravity(Gravity.CENTER_HORIZONTAL);
-            periodClock.setGravity(Gravity.CENTER);clock.setGravity(Gravity.CENTER);
-            clock.setTextSize(94);clock.setAutoSizeTextTypeUniformWithConfiguration(40,94,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             scoreboard.addView(timeColumn,new LinearLayout.LayoutParams(-1,-2));
             top.addView(scoreboard);
-            totalClock=label("",13,muted,false);
+            LinearLayout periodRow=new LinearLayout(this);periodRow.setOrientation(LinearLayout.HORIZONTAL);
+            periodRow.setGravity(Gravity.CENTER);
+            periodClock=label(periodText(m),13,muted,true);periodClock.setGravity(Gravity.CENTER);
+            totalClock=label("",13,muted,false);totalClock.setGravity(Gravity.CENTER);
+            periodRow.addView(periodClock,-2,-2);
+            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2,-2);tp.leftMargin=dp(10);
+            periodRow.addView(totalClock,tp);top.addView(periodRow,-1,-2);
+            teamHeader();
             if(view.recovery){
                 top.addView(label("Match recovered and paused. Check the log before continuing.",15,orange,true));
                 if(view.canRecover)top.addView(makeButton("Continue recovered match independently",()->
@@ -1088,7 +1094,12 @@ public final class MainActivity extends Activity {
             penaltyClock=homePenalty;updatePenaltySides(m);
             Edit corner=m.activeCorner();
             if(corner!=null&&!corner.target.isEmpty()){
-                cornerClock=label("",22,orange,true);top.addView(cornerClock);
+                LinearLayout cornerRow=new LinearLayout(this);cornerRow.setOrientation(LinearLayout.HORIZONTAL);
+                cornerClock=label("",22,orange,true);cornerClock.setGravity(Gravity.CENTER);
+                View spacer=new View(this);
+                cornerRow.addView(corner.team.equals("A")?cornerClock:spacer,new LinearLayout.LayoutParams(0,-2,1));
+                cornerRow.addView(corner.team.equals("B")?cornerClock:spacer,new LinearLayout.LayoutParams(0,-2,1));
+                top.addView(cornerRow,-1,-2);
                 cornerTaken=makeButton("Corner taken",()->{
                     if(cornerClock!=null)cornerClock.setVisibility(View.GONE);
                     if(cornerTaken!=null)cornerTaken.setVisibility(View.GONE);
@@ -1097,7 +1108,6 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(48));cp.topMargin=dp(5);
                 top.addView(cornerTaken,cp);
             }
-            top.addView(totalClock);
             Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
             LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.HORIZONTAL);
             String clockLabel=m.clockButtonLabel();
@@ -1121,8 +1131,7 @@ public final class MainActivity extends Activity {
             if(m.canConfigure())button("Match format · "+m.format()[0]+"x"+m.format()[1],this::configureFormat,!view.frozen&&(view.editable||view.connected&&view.ready));
             if(m.canAdvance())button("Next period",()->run(s->s.session.edit("PERIOD","A",Integer.toString(m.period()+1)),false),
                 !view.frozen&&(view.editable||view.connected&&view.ready));
-            gap(8);body.addView(label("Record event",19,navy,true));
-            teamHeader();
+            gap(8);
             teamButtons("GOAL",team->quickIncident("GOAL",team),enabled);
             inlineCardButtons(enabled);
             if(showShortCorners())teamButtons("SHORT",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);

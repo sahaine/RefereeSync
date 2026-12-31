@@ -42,8 +42,8 @@ jobs:
           done
           diff -u /tmp/refsync-app-debug.apk.cert /tmp/refsync-wear-debug.apk.cert
           mkdir -p build/companion
-          cp "$PHONE" build/companion/RefereeSync-Phone-Wear-v6.6.apk
-          cp "$WATCH" build/companion/RefereeSync-Watch-v6.6.apk
+          cp "$PHONE" build/companion/RefereeSync-Phone-Wear-v6.7.apk
+          cp "$WATCH" build/companion/RefereeSync-Watch-v6.7.apk
       - uses: actions/upload-artifact@v4
         with:
           name: RefereeSync-wear-pair

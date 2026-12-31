@@ -6,8 +6,8 @@ android {
         applicationId 'uk.co.refereesync.prototype'
         minSdk 26
         targetSdk 35
-        versionCode 67
-        versionName '6.6-wear'
+        versionCode 68
+        versionName '6.7-wear'
     }
     signingConfigs {
         labDebug {
