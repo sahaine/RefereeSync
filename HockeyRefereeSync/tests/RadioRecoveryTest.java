@@ -12,10 +12,15 @@ public final class RadioRecoveryTest {
   TransportPolicy.clearRadioFailures(failures);
   check(!failures.containsKey("B:peer")&&failures.containsKey("W:peer"),"only radio cooldown reset");
   List<TransportPolicy.Option> options=Arrays.asList(
+   new TransportPolicy.Option("I:peer",TransportPolicy.Route.INTERNET,-1),
    new TransportPolicy.Option("B:peer",TransportPolicy.Route.RADIO,-1),
    new TransportPolicy.Option("W:peer",TransportPolicy.Route.LOCAL,100));
   check(TransportPolicy.rank(options,101).get(0).key.equals("B:peer"),"Bluetooth fallback with Wi-Fi unavailable");
   check(TransportPolicy.rank(options,1600).get(0).key.equals("W:peer"),"prefer Wi-Fi after recovery");
+  check(TransportPolicy.rank(Arrays.asList(
+   new TransportPolicy.Option("W:peer",TransportPolicy.Route.LOCAL,100),
+   new TransportPolicy.Option("B:peer",TransportPolicy.Route.RADIO,100),
+   new TransportPolicy.Option("I:peer",TransportPolicy.Route.INTERNET,-1)),101).get(0).key.equals("I:peer"),"internet fallback");
   System.out.println("PASS radio lifecycle decisions, cooldown reset and fallback ordering (not physical radios)");
  }
 }

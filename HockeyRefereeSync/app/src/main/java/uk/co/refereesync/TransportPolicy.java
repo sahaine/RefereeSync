@@ -5,7 +5,7 @@ import java.util.*;
 /** Deterministic route selection. A failed route is temporarily cooled down,
  * never treated as proof that another peer is the same match. */
 final class TransportPolicy {
-    enum Route { LOCAL, RADIO }
+    enum Route { LOCAL, RADIO, INTERNET }
     enum RadioAction { LISTEN, SEARCH, CACHE, NONE }
     static RadioAction radioRestored(boolean host,boolean linked,boolean local){
         if(host)return RadioAction.LISTEN;

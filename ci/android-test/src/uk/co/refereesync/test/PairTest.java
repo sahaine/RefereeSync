@@ -301,7 +301,7 @@ public class PairTest extends Instrumentation {
   AccessibilityServiceInfo info=ui.getServiceInfo();
   info.flags|=AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS|AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
   ui.setServiceInfo(info);
-  click("Advanced connection options");click("Scan Wi-Fi QR");
+  click("Advanced connection options");click("Show diagnostics");click("Scan Wi-Fi QR");
   boolean shutter=false,confirmed=false;String lastPackage="";
   long deadline=SystemClock.elapsedRealtime()+60000;
   while(SystemClock.elapsedRealtime()<deadline){
@@ -393,6 +393,17 @@ public class PairTest extends Instrumentation {
      View root=activity.getWindow().getDecorView();
      if(button(root,"Run automated scenarios")!=null||button(root,"Open live diagnostics")!=null)
        throw new RuntimeException("Diagnostics leaked into advanced controls");
+    });
+    click("Show diagnostics");
+    runOnMainSync(()->{
+     View root=activity.getWindow().getDecorView();
+     if(button(root,"Run automated scenarios")==null||button(root,"Open live diagnostics")==null)
+       throw new RuntimeException("Diagnostics toggle did not reveal controls");
+    });
+    click("Hide diagnostics");
+    runOnMainSync(()->{
+     if(button(activity.getWindow().getDecorView(),"Run automated scenarios")!=null)
+       throw new RuntimeException("Diagnostics toggle did not hide controls");
     });
     result.putString("result","PASS field");finish(Activity.RESULT_OK,result);return;
    }
@@ -490,7 +501,7 @@ public class PairTest extends Instrumentation {
     AtomicReference<String> code=new AtomicReference<>();
     waitFor("QR host code",()->{String v=(String)engine(s->call(get(s,"wifi"),"pairingCode",new Class[]{}));if(v!=null&&v.length()==64){code.set(v);return true;}return false;});
     status("pairCode",code.get());
-    click("Advanced connection options");click("Show Wi-Fi QR");status("cameraStage","host QR displayed");
+    click("Advanced connection options");click("Show diagnostics");click("Show Wi-Fi QR");status("cameraStage","host QR displayed");
     waitFor("QR guest ready",()->ready());
     sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
     click("GOAL · Home");waitFor("QR guest goal",()->score("B")==1);

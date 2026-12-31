@@ -38,10 +38,10 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private boolean wantWifiDetails=false,testsRunning=false,advanced=false;
     // Lab diagnostics remain in source, hidden from operators.
-    private static final boolean SHOW_DIAGNOSTICS=false;
+    private boolean showDiagnostics=false;
     private Runnable afterPermission,nearbyAction;
     private boolean nearbyHost;
-    private static final int NEARBY_PERMISSION=31,DISCOVERABLE=32,ENABLE_NEARBY=33;
+    private static final int NEARBY_PERMISSION=31,DISCOVERABLE=32,ENABLE_NEARBY=33,LOCATION_PERMISSION=34;
     private String shownCode="";
     private String shownConfirmation="";
     private AlertDialog pairingDialog;
@@ -153,6 +153,16 @@ public final class MainActivity extends Activity {
     }
     private void prepareNearby(boolean host,Runnable action){
         nearbyHost=host;nearbyAction=action;
+        if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED&&
+           !getSharedPreferences("ui",MODE_PRIVATE).getBoolean("askedDiscoveryLocation",false)){
+            getSharedPreferences("ui",MODE_PRIVATE).edit().putBoolean("askedDiscoveryLocation",true).apply();
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION_PERMISSION);
+            return;
+        }
+        prepareNearbyRadios();
+    }
+    private void prepareNearbyRadios(){
+        boolean host=nearbyHost;
         if(BluetoothAdapter.getDefaultAdapter()==null){nearbyReady();return;}
         ArrayList<String> perms=new ArrayList<>();
         if(Build.VERSION.SDK_INT>=31){
@@ -166,6 +176,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] p,int[] g){
         super.onRequestPermissionsResult(code,p,g);
+        if(code==LOCATION_PERMISSION){prepareNearbyRadios();return;}
         if(code==NEARBY_PERMISSION){
             boolean granted=g.length>0;for(int x:g)granted&=x==PackageManager.PERMISSION_GRANTED;
             if(granted)nearbyPermissionReady();else nearbyReady();return;
@@ -845,44 +856,36 @@ public final class MainActivity extends Activity {
             button("Start match",()->prepareNearby(true,()->run(MatchService::startNearbyHost,true)),true);
             if(!view.host){
                 button("Find nearby matches",()->prepareNearby(false,()->run(MatchService::findNearby,true)),true);
-                button("Scan linking QR",this::scanQr,true);
-                button("Link with internet code",this::joinInternet,true);
                 for(NearbyLink.Candidate peer:view.nearbyPeers){
                     button("Link to "+peer.label,()->run(s->s.selectNearby(peer.key),true),true);
                 }
             }
             body.addView(label("Compare the linking code on both phones, then accept on both.",13,muted,false));
         }
-        if(m!=null&&view.host&&!view.connected&&!view.independent&&!view.usingInternet)
-            button("Share via internet",()->run(MatchService::shareInternet,true),true);
-        if(view.usingInternet&&view.host&&!view.internetCode.isEmpty()){
-            body.addView(label("Private room: "+view.internetCode,14,navy,true));
-            button("Show internet linking QR",this::showInternetQr,true);
-            button("Copy internet linking code",this::copyInternetCode,true);
-        }
         if(!view.independent){
             gap(12);button(advanced?"Hide advanced connection options":"Advanced connection options",()->{advanced=!advanced;render();},true);
         }
         if(advanced&&!view.independent){
-        if(view.state==null){
+        button(showDiagnostics?"Hide diagnostics":"Show diagnostics",()->{showDiagnostics=!showDiagnostics;render();},true);
+        if(showDiagnostics&&view.state==null){
         button("Start new host match (Bluetooth)",()->host(false,true),true);
         button("Start new host match (Wi-Fi)",()->host(true,true),true);
         }
-        if(view.host){
+        if(showDiagnostics&&view.host){
             button("Listen / reconnect (Bluetooth)",()->host(false,false),true);
             button("Listen / reconnect (Wi-Fi)",()->host(true,false),true);
             if(!view.code.isEmpty())button("Show Wi-Fi QR",()->showQr(view.addresses,view.code),true);
             button("Switch to join another host",this::switchToJoin,true);
-        }else{
+        }else if(showDiagnostics){
             button("Connect to paired host (Bluetooth)",this::joinBluetooth,true);
             button("Scan Wi-Fi QR",this::scanQr,true);
             button("Connect to host (Wi-Fi)",this::joinWifi,true);
             if(m!=null)button("Join a different match",()->confirm("Clear local match?","Pending edits will be removed.",()->run(MatchService::newJoin,false)),true);
         }
-        button("Android Bluetooth settings",()->startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)),true);
+        if(showDiagnostics)button("Android Bluetooth settings",()->startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)),true);
         }
-        button("Disconnect transport",()->run(MatchService::end,false),view.connected||view.reconnecting);
-        if(SHOW_DIAGNOSTICS){
+        if(showDiagnostics&&advanced)button("Disconnect transport",()->run(MatchService::end,false),view.connected||view.reconnecting);
+        if(showDiagnostics&&advanced){
         gap(10);body.addView(label("Diagnostics",19,navy,true));
         button("Simulate connection drop",()->new AlertDialog.Builder(this).setTitle("Drop duration")
           .setItems(new String[]{"5 seconds","15 seconds","30 seconds"},(d,i)->run(s->s.simulate(new int[]{5,15,30}[i]),false)).show(),view.connected&&view.ready);

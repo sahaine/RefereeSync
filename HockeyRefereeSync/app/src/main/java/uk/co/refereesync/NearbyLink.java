@@ -29,6 +29,12 @@ final class NearbyLink implements MatchTransport {
     private volatile byte[] token,id;
     private volatile Channel current;
     private volatile Closeable pending;
+    private volatile RelayWebSocket relayWaiting;
+    private volatile android.location.Location location;
+    private Runnable cancelLocation=()->{};
+    private volatile String relayHostKey="";
+    private final String initialGuestKey=RelayDiscovery.randomKey();
+    private final Map<String,Candidate> online=new HashMap<>();
     private ServerSocket server;private BluetoothServerSocket btServer;
     private boolean adapterReceiverRegistered,radioListening;
     private int retry;
@@ -133,6 +139,8 @@ final class NearbyLink implements MatchTransport {
         synchronized(this){
             generation++;hosting=false;searching=false;joining=false;retry++;
             gate.decide(false);close(pending);pending=null;
+            close(relayWaiting);relayWaiting=null;relayHostKey="";location=null;online.clear();
+            cancelLocation.run();cancelLocation=()->{};
             Channel c=current;current=null;if(c!=null)close(c.frames);
             close(server);server=null;close(btServer);btServer=null;
             token=null;id=null;failures.clear();knownRadio.clear();knownLocal.clear();writes.clear();
@@ -153,6 +161,69 @@ final class NearbyLink implements MatchTransport {
             }catch(Exception e){if(g==generation)DiagLog.w("NEARBY","Local listener unavailable");}
         },"nearby-local-host").start();
         watchAdapter(g);startRadioHost(g);
+        relayHostKey=RelayDiscovery.randomKey();
+        startRelayHost(g,publicId,relayHostKey);
+        cancelLocation=RelayDiscovery.locate(context,engine,fix->{if(g==generation){location=fix;if(fix!=null)announce(g);}});
+    }
+    private void announce(int g){
+        if(g!=generation||!hosting||token!=null||location==null)return;
+        final android.location.Location fix=location;final String room=TlsChannel.hex(id),key=relayHostKey;
+        new Thread(()->{
+            long delay=45000;
+            try{org.json.JSONObject body=RelayDiscovery.point(fix).put("room",room).put("key",key);
+                RelayDiscovery.request("/v2/announce",body);
+            }catch(Exception ignored){delay=5000;}
+            engine.postDelayed(()->announce(g),delay);
+        },"relay-announce").start();
+    }
+    private void startRelayHost(int g,String room,String key){
+        new Thread(()->{
+            boolean created=false;int misses=0;
+            while(g==generation&&hosting){
+                RelayWebSocket ws=null;
+                try{
+                    if(!created){RelayDiscovery.request("/v2/create",new org.json.JSONObject().put("room",room).put("key",key));created=true;}
+                    if(g!=generation)return;
+                    byte[] proof=token;
+                    if(proof!=null)RelayDiscovery.request("/v2/lock",new org.json.JSONObject().put("room",room)
+                        .put("key",key).put("guestKey",RelayDiscovery.resumeKey(proof)));
+                    ws=RelayWebSocket.open(RelayDiscovery.BASE,room,key,"H");
+                    synchronized(this){if(g!=generation){close(ws);return;}relayWaiting=ws;}
+                    ws.awaitPeer();misses=0;
+                    synchronized(this){if(relayWaiting==ws)relayWaiting=null;}
+                    if(g!=generation){close(ws);return;}
+                    // The same end-to-end handshake authenticates local and internet streams.
+                    incoming(g,ws,ws.input(),new BufferedOutputStream(ws.output(),4096),"Internet relay");
+                    ws=null; // ownership transferred
+                    // Wait for this relay connection/handshake to finish before opening another.
+                    while(g==generation&&(accepting.get()||(current!=null&&"Internet relay".equals(current.route))))
+                        Thread.sleep(500);
+                }catch(Exception ignored){close(ws);}
+                finally{synchronized(this){if(relayWaiting==ws)relayWaiting=null;}}
+                if(g!=generation)return;
+                try{Thread.sleep(Math.min(10000,1000L<<Math.min(misses++,4)));}catch(InterruptedException e){return;}
+            }
+        },"relay-host").start();
+    }
+    private void searchRelay(int g){
+        if(g!=generation||hosting||!searching||token!=null||location==null)return;
+        final android.location.Location fix=location;
+        new Thread(()->{
+            ArrayList<Candidate> found=new ArrayList<>();
+            try{
+                org.json.JSONArray rooms=RelayDiscovery.request("/v2/find",RelayDiscovery.point(fix)).getJSONArray("rooms");
+                for(int i=0;i<rooms.length()&&i<30;i++){
+                    String room=rooms.getString(i);
+                    if(room.matches("[A-F0-9]{32}"))found.add(new Candidate("I:"+room,"Match "+room.substring(0,4),
+                        null,room,null,TransportPolicy.Route.INTERNET));
+                }
+            }catch(Exception ignored){}
+            engine.post(()->{
+                if(g!=generation||!searching||token!=null)return;
+                online.clear();for(Candidate c:found)online.put(c.publicId,c);
+                discoveryChanged();engine.postDelayed(()->searchRelay(g),5000);
+            });
+        },"relay-discovery").start();
     }
     private void incoming(int g,Closeable socket,InputStream in,OutputStream out,String route){
         if(g!=generation||!accepting.compareAndSet(false,true)){close(socket);return;}
@@ -182,6 +253,7 @@ final class NearbyLink implements MatchTransport {
     void search(){
         stop();searching=true;final int g=generation;watchAdapter(g);
         listener.status("Finding nearby matches");startSearch(g);
+        cancelLocation=RelayDiscovery.locate(context,engine,fix->{if(g==generation){location=fix;if(fix!=null)searchRelay(g);}});
     }
     private void startSearch(int g){
         if(g!=generation||hosting||current!=null)return;
@@ -191,12 +263,17 @@ final class NearbyLink implements MatchTransport {
         ArrayList<Candidate> out=new ArrayList<>();
         Map<String,Candidate> local=new TreeMap<>();
         for(LanDiscovery.Peer p:lan.peers())
-            local.put(p.pin,new Candidate("W:"+p.pin,p.name,p.ip,p.pin,null,TransportPolicy.Route.LOCAL));
+            local.put(p.pin,new Candidate("W:"+p.pin,"Match "+p.pin.substring(0,4),p.ip,p.pin,null,TransportPolicy.Route.LOCAL));
         if(token!=null&&id!=null){
             String peer=TlsChannel.hex(id);
             Candidate saved=knownLocal.get(peer);if(saved!=null&&!local.containsKey(peer))local.put(peer,saved);
         }
         out.addAll(local.values());
+        if(token!=null&&id!=null){
+            String match=TlsChannel.hex(id);
+            out.add(new Candidate("I:"+match,"Match "+match.substring(0,4),null,match,null,TransportPolicy.Route.INTERNET));
+        }else for(Candidate c:online.values())if(!local.containsKey(c.publicId)||
+            failures.containsKey("W:"+c.publicId))out.add(c);
         if(!radio.available())return out;
         Map<String,BluetoothDevice> radios=new TreeMap<>(knownRadio);
         for(BluetoothDevice d:radio.devices())try{radios.put(d.getAddress(),d);}catch(SecurityException ignored){}
@@ -263,6 +340,12 @@ final class NearbyLink implements MatchTransport {
                     if(wifi==null)throw new IOException("Local route unavailable");
                     wifi.bindSocket(s);s.connect(new InetSocketAddress(InetAddress.getByAddress(LanAuth.parseIPv4(c.ip)),PORT),2000);
                     s.setSoTimeout(70000);s.setTcpNoDelay(true);in=s.getInputStream();out=s.getOutputStream();
+                }else if(c.route==TransportPolicy.Route.INTERNET){
+                    String room=c.publicId;
+                    RelayWebSocket ws=RelayWebSocket.open(RelayDiscovery.BASE,room,
+                        previous==null?initialGuestKey:RelayDiscovery.resumeKey(previous),"C");
+                    socket=ws;synchronized(this){if(g!=generation){close(ws);return;}pending=ws;}
+                    watchdog(g,ws);ws.awaitPeer(4500);in=ws.input();out=new BufferedOutputStream(ws.output(),4096);
                 }else{
                     BluetoothAdapter a=radio.adapter();if(a==null||!radio.available())throw new IOException("Radio unavailable");
                     radio.cancelScan();
@@ -276,7 +359,8 @@ final class NearbyLink implements MatchTransport {
                 if(c.route==TransportPolicy.Route.LOCAL)engine.post(()->{
                     if(g==generation)knownLocal.put(TlsChannel.hex(r.id),c);
                 });
-                install(g,socket,r,previous,c.route==TransportPolicy.Route.LOCAL?"Local network":"Nearby radio",c.key);
+                install(g,socket,r,previous,c.route==TransportPolicy.Route.LOCAL?"Local network":
+                    c.route==TransportPolicy.Route.INTERNET?"Internet relay":"Nearby radio",c.key);
             }catch(Exception e){
                 close(socket);DiagLog.w("NEARBY","Route attempt failed");
                 final boolean reachedPeer=handshakeStarted;
@@ -300,6 +384,12 @@ final class NearbyLink implements MatchTransport {
             if(socket instanceof Socket)try{((Socket)socket).setSoTimeout(0);}catch(SocketException ignored){}
         }
         if(old!=null)close(old.frames);
+        if(hosting){
+            final String room=TlsChannel.hex(r.id),keyValue=relayHostKey,guest=RelayDiscovery.resumeKey(r.token);
+            new Thread(()->{try{RelayDiscovery.request("/v2/lock",new org.json.JSONObject()
+                .put("room",room).put("key",keyValue).put("guestKey",guest));}catch(Exception ignored){}},
+                "relay-lock").start();
+        }
         engine.post(()->{
             if(g!=generation||current!=c)return;
             if(old!=null)listener.closed("Link switched");

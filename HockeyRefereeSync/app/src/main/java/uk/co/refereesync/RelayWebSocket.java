@@ -100,7 +100,9 @@ final class RelayWebSocket implements Closeable {
         byte[] data=new byte[(int)n];in.readFully(data);return new Frame(a&15,data);
     }
     /** Wait until the relay has both authenticated room participants. */
-    void awaitPeer()throws IOException{
+    void awaitPeer()throws IOException{awaitPeer(75000);}
+    void awaitPeer(int timeoutMs)throws IOException{
+        socket.setSoTimeout(timeoutMs);
         while(true){Frame f=frame();
             if(f.op==1){String s=new String(f.data,StandardCharsets.UTF_8);
                 if(s.equals("paired")){socket.setSoTimeout(0);return;}
