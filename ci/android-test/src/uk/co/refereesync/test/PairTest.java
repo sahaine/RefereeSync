@@ -199,8 +199,16 @@ public class PairTest extends Instrumentation {
     Object pass=engine(s->{Object sample=call(s,"fieldSample",new Class[]{});
       return call(get(s,"fieldRun"),"canPass",new Class[]{sample.getClass()},sample);});
     if(!Boolean.TRUE.equals(pass))throw new Exception("Field guide did not observe linked state");
-    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
-    Thread.sleep(1000);result.putString("result","PASS "+role);finish(Activity.RESULT_OK,result);return;
+    waitFor("physical guide visible",()->{
+     AtomicBoolean shown=new AtomicBoolean();
+     runOnMainSync(()->{try{
+      Object dialog=get(activity,"fieldDialog");
+      shown.set(dialog instanceof android.app.AlertDialog&&((android.app.AlertDialog)dialog).isShowing());
+     }catch(Exception ignored){}});
+     return shown.get();
+    });
+    runOnMainSync(()->{try{((android.app.AlertDialog)get(activity,"fieldDialog")).dismiss();}catch(Exception ignored){}});
+    result.putString("result","PASS "+role);finish(Activity.RESULT_OK,result);return;
    }
    boolean autoHost="autohost".equals(role),autoGuest="autoguest".equals(role);
    if(autoHost||autoGuest){

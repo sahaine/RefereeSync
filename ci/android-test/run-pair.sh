@@ -111,6 +111,7 @@ grep -q 'result=PASS nearhost' "$TMP/nh" && grep -q 'result=PASS nearguest' "$TM
 unset nearid a b
 echo "PASS: nearby link, same operator code and bidirectional goals"
 for dev in emulator-5554 emulator-5556; do
+ "$ADB" -s "$dev" shell am force-stop uk.co.refereesync.prototype
  timeout 120 "$ADB" -s "$dev" shell am instrument -w -r -e role reset uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/reset" 2>&1
  grep -q 'result=PASS reset' "$TMP/reset" || { echo "Cold-start reset failed on $dev"; exit 1; }
  echo "PASS cold-start reset $dev"
