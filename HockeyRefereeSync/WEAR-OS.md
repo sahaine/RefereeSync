@@ -13,14 +13,18 @@ paired Android/Wear OS companion, not a standalone watch or iPhone app.
   retained for two minutes. Long-press for the full penalty list.
 - The phone uses a green triangle, yellow square and red circle for each team,
   in one compact row with accessible labels.
-- Tap the watch screen to add a card. Choose team, colour, reason, player number
-  and (for green/yellow) duration. Player number is required; reason defaults
-  to Not specified. Red has no countdown.
-- The phone validates the match ID and records the card through the normal
-  match engine. The watch shows confirmation only after the phone records it.
-  Requests have stable IDs, so retrying does not duplicate a card. If the
-  response is uncertain, check the phone before discarding. An old request
-  cannot be applied to a different match.
+- Tap the watch screen to add a goal or card. Choose the team, optional goal
+  scorer, or card colour, required player number, optional reason and
+  (for green/yellow) duration. Red has no countdown.
+- The phone validates the match ID and records events through the normal match
+  engine. The watch persists its outbox and last snapshot. Offline scores and
+  penalties are provisional; the clock is an estimate and may drift if the
+  phone pauses or changes time. Reconnection retries queued events with stable
+  IDs, preserving their estimated match and wall times. The phone may reject
+  a time ahead of its clock or a different match for manual review. Long-press
+  for queued events, retry or discard after checking the phone. Acknowledgement
+  alone does not remove the provisional overlay until the phone snapshot
+  includes the event ID. The outbox holds up to 64 entries.
 - Reasons are selected from the same short list on phone and watch and appear
   in the exported match log. Existing events without a reason still load.
 
@@ -38,10 +42,12 @@ uninstalling the old debug app and installing the matching pair. These are
 prototype debug builds, not production-signed releases.
 
 The bridge uses Google Play services Data Layer for a compact phone snapshot
-and messages for card requests/acknowledgements. Data Layer may route through
+and messages for event requests/acknowledgements. Data Layer may route through
 Google's cloud as well as Bluetooth. A snapshot is sent on changes and at
-30-second intervals while the phone match service runs. The watch marks old
-snapshots stale; card entry requires a fresh phone link. No independent
+30-second intervals while the phone match service runs. The watch retains its
+last snapshot and marks an offline clock as an estimate. Goals and cards can
+be queued without the phone and are provisionally reflected on the watch.
+Background retry is subject to Android scheduling. No independent
 watch-to-watch editing is provided. Physical watch/phone pairing, battery
 behaviour and actual delivery still require device testing.
 

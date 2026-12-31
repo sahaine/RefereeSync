@@ -238,6 +238,11 @@ public final class Session {
     /** Caller-generated ID lets the UI associate a later player annotation
      * with a goal/card without delaying the original score or card. */
     public void editWithId(String kind,String team,String target,String id){
+        editAt(kind,team,target,id,-1,0);
+    }
+    /** A paired watch may submit a queued goal/card with its estimated match
+     * time. The caller validates the match identity before reaching here. */
+    void editAt(String kind,String team,String target,String id,long observedAt,long observedWall){
         if(!UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException("Invalid event ID");
         if(sharedEndPending){notice="Shared end is pending";return;}
         if(state==null){notice="Join or start a match first";return;}
@@ -246,7 +251,12 @@ public final class Session {
         long wallNow=Math.max(0,Math.min(253402300799999L,wall.getAsLong()));
         if(kind.equals("SHORT_CORNER")&&(target==null||target.isEmpty()||target.equals("reaward")))
             target=CornerDetails.start(Math.max(1,wallNow),"reaward".equals(target));
-        Edit e=new Edit(id,kind,team,target==null?"":target,state.elapsed(),wallNow);
+        if(observedAt>=0&&(!Arrays.asList("GOAL","GREEN","YELLOW","RED").contains(kind)||
+           observedAt>state.elapsed()+5000||observedWall<=0||observedWall>wallNow+30000)){
+            notice="Watch time needs review";return;
+        }
+        Edit e=new Edit(id,kind,team,target==null?"":target,
+            observedAt<0?state.elapsed():Math.min(observedAt,state.elapsed()),observedAt<0?wallNow:observedWall);
         try{state.validateAction(e);}catch(IllegalArgumentException ex){notice=ex.getMessage();return;}
         log("EDIT_INTENT kind="+e.kind+" team="+e.team+" id="+shortId(e.id));
         if(canEdit()){applyLocal(e);return;}

@@ -18,7 +18,7 @@ public final class WearCommandTest {
   for(MatchLogExport.Entry e:MatchLogExport.timeline(m))if(e.action.contains("Dissent"))logged=true;
   check(logged,"reason in log");
   check(WearCommand.ackId(WearCommand.ack(id,1)).equals(id)&&WearCommand.ackStatus(WearCommand.ack(id,1))==1,"ack");
-  for(int n=0;n<50;n++)try{WearCommand.decode(Arrays.copyOf(c.encode(),n));throw new AssertionError("truncation");}
+  for(int n=0;n<58;n++)try{WearCommand.decode(Arrays.copyOf(c.encode(),n));throw new AssertionError("truncation");}
     catch(IllegalArgumentException expected){}
   for(int kind=1;kind<=3;kind++){
    WearCommand t=new WearCommand(match,UUID.randomUUID(),kind,0,0,kind==3?0:120,0,1000000);

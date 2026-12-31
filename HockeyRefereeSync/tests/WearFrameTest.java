@@ -7,7 +7,7 @@ public final class WearFrameTest {
    new WearFrame.Penalty(0,1,15000,0),new WearFrame.Penalty(0,2,12000,0),
    new WearFrame.Penalty(1,2,11000,0),new WearFrame.Penalty(1,1,9000,1000000));
   WearFrame f=new WearFrame(new UUID(1,2),7,10000,60000,1001000,true,2,1,1,2,ps);
-  byte[] bytes=f.encode();check(bytes.length==68+18*4,"compact frame");
+  byte[] bytes=f.encode();check(bytes.length==70+18*4,"compact frame");
   WearFrame copy=WearFrame.decode(bytes);
   check(copy.home==2&&copy.away==1&&copy.revision==7&&copy.running,"round trip");
   check(copy.soonest(0,1001000).kind==2,"home next ending");

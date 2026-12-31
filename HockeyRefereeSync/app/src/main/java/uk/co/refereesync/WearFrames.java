@@ -17,7 +17,9 @@ final class WearFrames {
         penalties.sort(Comparator.comparingLong(p->p.end));
         if(penalties.size()>WearFrame.MAX_PENALTIES)
             penalties=new ArrayList<>(penalties.subList(0,WearFrame.MAX_PENALTIES));
+        Set<UUID> ids=new HashSet<>();
+        for(MatchState.Edit e:s.log)try{ids.add(UUID.fromString(e.id));}catch(IllegalArgumentException ignored){}
         return new WearFrame(UUID.fromString(s.session),s.revision,s.elapsed(),s.periodEnd(),wall,s.running,
-            s.score("A"),s.score("B"),s.period(),s.format()[0],penalties);
+            s.score("A"),s.score("B"),s.period(),s.format()[0],penalties,ids);
     }
 }

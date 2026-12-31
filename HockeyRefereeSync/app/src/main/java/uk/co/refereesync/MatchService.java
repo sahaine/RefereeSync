@@ -171,6 +171,41 @@ public final class MatchService extends Service implements MatchTransport.Listen
             lastProjection=key;
         }catch(RuntimeException e){DiagLog.w("INTEGRATION","snapshot observer failed cause="+e.getClass().getSimpleName());}
     }
+    private PeriodAlert periodAlert;
+    private void checkPeriodAlert(){
+        MatchState m=session==null?null:session.state;
+        if(periodAlert==null)periodAlert=new PeriodAlert(getSharedPreferences("period-alert",MODE_PRIVATE).getString("fired",""));
+        if(m==null){periodAlert.observe("",0,0,false);return;}
+        if(periodAlert.observe(m.session,m.period(),Math.max(0,m.periodEnd()-m.elapsed()),m.running)){
+            getSharedPreferences("period-alert",MODE_PRIVATE).edit().putString("fired",periodAlert.lastFired()).apply();
+            int period=m.period();ui.post(()->periodWarning(period));
+        }
+    }
+    private void periodWarning(int period){
+        String text="2 minutes left in period "+period;
+        if(MainActivity.visible){
+            android.widget.Toast.makeText(this,text,android.widget.Toast.LENGTH_LONG).show();
+            try{
+                android.os.Vibrator v=(android.os.Vibrator)getSystemService(VIBRATOR_SERVICE);
+                if(v!=null&&v.hasVibrator())v.vibrate(android.os.VibrationEffect.createOneShot(350,android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+            }catch(RuntimeException ignored){}
+            try{
+                android.media.ToneGenerator tone=new android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION,70);
+                tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,250);
+                ui.postDelayed(tone::release,500);
+            }catch(RuntimeException ignored){}
+        }else{
+            if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                !=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
+            NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+            nm.createNotificationChannel(new NotificationChannel("period-alerts","Period alerts",NotificationManager.IMPORTANCE_DEFAULT));
+            PendingIntent open=PendingIntent.getActivity(this,3,new Intent(this,MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+            nm.notify(73,new Notification.Builder(this,"period-alerts").setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("RefereeSync").setContentText(text).setContentIntent(open)
+                .setAutoCancel(true).setLocalOnly(true).build());
+        }
+    }
     private final MatchAlerts alerts=new MatchAlerts();
     private String actionText="",actionId="";
     private long actionAt;
@@ -245,11 +280,11 @@ public final class MatchService extends Service implements MatchTransport.Listen
                 if(status==2){reply.accept(3);return;}
                 long age=System.currentTimeMillis()-command.created;
                 if(status==0){
-                    if(age < -30000 || age > 120000 || !fatal.isEmpty() || session.hasUnresolvedWork() ||
+                    if(age < -30000 || age > 172800000L || command.at>session.state.elapsed()+5000 || !fatal.isEmpty() || session.hasUnresolvedWork() ||
                        (!session.canEdit()&&(!session.connected||!session.ready||session.frozen))){
                         reply.accept(2);return;
                     }
-                    session.editWithId(command.kind(),command.team(),command.target(),id);
+                    session.editAt(command.kind(),command.team(),command.target(),id,command.at,command.created);
                     publish();
                 }
                 checkWearCard(command,reply,0);
@@ -351,7 +386,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
                     else if(active==internet&&internet!=null)internet.recover();
                     else {if(active!=null)active.stop();closed("Connection timed out");}
                 }
-                publishWear(false);
+                checkPeriodAlert();publishWear(false);
                 if(fieldRun.active()&&fieldRun.sample(fieldSample(),System.currentTimeMillis(),SystemClock.elapsedRealtime()))saveField();
                 // Persist the offline duration evidence even if the state is otherwise unchanged.
                 String code=wifi==null?"":wifi.pairingCode();
