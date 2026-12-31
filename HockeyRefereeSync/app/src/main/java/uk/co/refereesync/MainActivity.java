@@ -141,6 +141,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onStop(){
         visible=false;uiStarted=false;
+        if(cardPicker!=null)cardPicker.dismiss();
         if(scorerDialog!=null){
             if(scorerActive!=null&&!scorerActive[1].equals("GOAL"))pendingPrompts.put(scorerActive[0],scorerActive);
             scorerDialog.dismiss();
@@ -539,20 +540,33 @@ public final class MainActivity extends Activity {
         }
         body.addView(row,rp);
     }
-    private void cardShapes(boolean enabled){
+    private AlertDialog cardPicker;
+    private void openCardPicker(String team){
+        if(cardPicker!=null&&cardPicker.isShowing())return;
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);box.setPadding(dp(20),dp(16),dp(20),dp(12));
+        box.setBackground(bg(0xff101820,20));
+        TextView title=label("Add card · "+(team.equals("A")?"Home":"Away"),20,Color.WHITE,true);
+        title.setGravity(Gravity.CENTER);box.addView(title,-1,dp(36));
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(48));rp.topMargin=dp(5);
-        for(String team:new String[]{"A","B"}){
-            LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.HORIZONTAL);
-            for(String kind:new String[]{"GREEN","YELLOW","RED"}){
-                CardShapeButton card=new CardShapeButton(this,kind,team,()->quickIncident(kind,team),enabled);
-                group.addView(card,new LinearLayout.LayoutParams(0,-1,1));
-            }
-            LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(0,-1,1);
-            if(team.equals("B"))gp.leftMargin=dp(6);
-            row.addView(group,gp);
+        for(String kind:new String[]{"GREEN","YELLOW","RED"}){
+            CardShapeButton shape=new CardShapeButton(this,kind,team,()->{
+                if(cardPicker!=null)cardPicker.dismiss();quickIncident(kind,team);
+            },true,true);
+            row.addView(shape,new LinearLayout.LayoutParams(0,-1,1));
         }
-        body.addView(row,rp);
+        box.addView(row,-1,dp(74));
+        Button close=makeButton("×",()->{if(cardPicker!=null)cardPicker.dismiss();},true);
+        close.setContentDescription("Close add card");close.setBackground(bg(0xff1976d2,28));
+        close.setTextSize(25);
+        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(48),dp(48));cp.topMargin=dp(8);
+        box.addView(close,cp);
+        AlertDialog dialog=new AlertDialog.Builder(this).setView(box).create();cardPicker=dialog;
+        dialog.setOnDismissListener(d->{if(cardPicker==dialog)cardPicker=null;});dialog.show();
+        if(dialog.getWindow()!=null)dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+    }
+    private void cardShapes(boolean enabled){
+        teamButtons("Add card",this::openCardPicker,enabled);
     }
     private void archivedMatches(){
         MatchArchive archive=new MatchArchive(new java.io.File(getFilesDir(),"match-archive"));

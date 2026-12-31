@@ -97,17 +97,18 @@ public final class MatchWatchActivity extends Activity implements DataClient.OnD
             new AlertDialog.Builder(this).setMessage("Open a match on the phone once to load it here.")
                 .setPositiveButton("OK",null).show();return;
         }
+        UUID match=frame.matchId;
         new AlertDialog.Builder(this).setTitle(live()?"Add event":"Add event · offline estimate")
-            .setItems(new String[]{"Goal","Card"},(d,choice)->chooseTeam(choice==0)).show();
+            .setItems(new String[]{"Goal","Card"},(d,choice)->chooseTeam(match,choice==0)).show();
     }
-    private void chooseTeam(boolean goal){
+    private void chooseTeam(UUID match,boolean goal){
         new AlertDialog.Builder(this).setTitle(goal?"Goal · team":"Card · team")
             .setItems(new String[]{"Home","Away"},(d,side)->{
-                if(goal)enter(frame.matchId,side,4,0);
+                if(goal)enter(match,side,4,0);
                 else new AlertDialog.Builder(this).setTitle("Card colour")
                     .setItems(new String[]{"Green","Yellow","Red"},(x,k)->
                         new AlertDialog.Builder(this).setTitle("Reason (optional)")
-                        .setItems(IncidentDetails.reasonLabels(),(y,r)->enter(frame.matchId,side,k+1,r)).show()).show();
+                        .setItems(IncidentDetails.reasonLabels(),(y,r)->enter(match,side,k+1,r)).show()).show();
             }).show();
     }
     private void enter(UUID match,int side,int kind,int reason){
