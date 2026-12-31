@@ -87,6 +87,16 @@ public final class MatchState {
     }
     public boolean canAdvance(){return !running&&elapsed()>=periodEnd()&&period()<format()[0];}
     public boolean atPeriodEnd(){return elapsed()>=periodEnd();}
+    public String clockButtonLabel(){
+        if(running)return "Pause clock";
+        long start=(long)(period()-1)*format()[1]*60000L;
+        for(int i=clockEvents.size()-1;i>=0;i--){
+            ClockEvent e=clockEvents.get(i);
+            if(e.at<start)break;
+            if(e.running)return "Resume clock";
+        }
+        return "Start clock";
+    }
     public static void validateFormat(String value){
         if(value==null||!value.matches("[1-9][0-9]?x[1-9][0-9]{0,2}"))throw new IllegalArgumentException("Invalid match format");
         String[] f=value.split("x");int periods=Integer.parseInt(f[0]),minutes=Integer.parseInt(f[1]);
