@@ -458,7 +458,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 2.2",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 2.3",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -519,13 +519,13 @@ public final class MainActivity extends Activity {
         }
         gap(12);body.addView(label(view.state==null?"Link operators":"Match connection",19,navy,true));
         if(view.state==null){
+            button("Start match",()->prepareNearby(true,()->run(MatchService::startNearbyHost,true)),true);
             if(!view.host){
                 button("Find nearby matches",()->prepareNearby(false,()->run(MatchService::findNearby,true)),true);
                 for(NearbyLink.Candidate peer:view.nearbyPeers){
                     button("Link to "+peer.label,()->run(s->s.selectNearby(peer.key),true),true);
                 }
             }
-            button("Start match",()->prepareNearby(true,()->run(MatchService::startNearbyHost,true)),true);
             body.addView(label("Compare the linking code on both phones, then accept on both.",13,muted,false));
         }else{
             button("End on this phone",()->confirm("End local match?",
