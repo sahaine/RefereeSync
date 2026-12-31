@@ -37,3 +37,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/p
 java -cp build/protocol-test uk.co.refereesync.NearbyProtocolTest
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/FieldRun.java" tests/FieldRunTest.java
 java -cp build/protocol-test uk.co.refereesync.FieldRunTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/ConnectionRoute.java" tests/ConnectionRouteTest.java
+java -cp build/protocol-test uk.co.refereesync.ConnectionRouteTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/GuestClockTest.java
+java -cp build/protocol-test GuestClockTest

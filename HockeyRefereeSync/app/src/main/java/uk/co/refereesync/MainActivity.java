@@ -371,12 +371,20 @@ public final class MainActivity extends Activity {
         int old=scroll==null?0:scroll.getScrollY();scroll=new ScrollView(this);scroll.setBackgroundColor(0xfff1f4f6);
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(18),dp(16),dp(28));
         scroll.addView(body);setContentView(scroll);
-        body.addView(label("REFEREE SYNC LAB · 1.7 physical test guide",13,orange,true));body.addView(label("Hockey match",28,navy,true));
+        body.addView(label("REFEREE SYNC LAB · 1.8 connection status",13,orange,true));body.addView(label("Hockey match",28,navy,true));
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
         body.addView(label((view.connected?"● Linked":"○ Not linked") + (advanced?" · "+view.transport+" · "+view.notice:""),14,muted,false));
+        body.addView(new ConnectionBadge(this,view.connectionRoute));
+        if(view.connected&&!view.ready)body.addView(label("Link syncing…",14,muted,false));
+        if(view.connectionRoute==ConnectionRoute.OTHER)body.addView(label("Other transport linked",14,muted,false));
         if(view.usingNearby&&!view.connected)body.addView(label(view.notice,14,muted,false));
         MatchState m=view.state;
         if(m!=null){
+            boolean master=(view.host?"H":"C").equals(m.owner);
+            LinearLayout roleRow=new LinearLayout(this);
+            roleRow.setPadding(0,dp(3),0,dp(3));
+            roleRow.addView(new RoleBadge(this,master,view.connected&&view.ready));
+            body.addView(roleRow);
             gap(10);body.addView(label("HOME                      AWAY",12,muted,true));
             body.addView(label(m.score("A")+"       :       "+m.score("B"),38,navy,true));
             clock=label(format(m.elapsed()),28,navy,true);body.addView(clock);
@@ -389,7 +397,7 @@ public final class MainActivity extends Activity {
                 button("Dismiss unrecorded tap",()->confirm("Dismiss tap?","This removes the saved unrecorded intent.",()->run(s->s.session.discardReview(),false)),true);
             }
             if(view.pending>0)body.addView(label(view.pending+" pending edit(s)",14,orange,true));
-            if(view.host)button("Start / pause clock",()->run(s->s.session.toggleClock(),false),!view.frozen);
+            button("Start / pause clock",()->run(s->s.session.toggleClock(),false),view.clockAvailable);
             gap(8);body.addView(label("Record incident",19,navy,true));
             boolean enabled=view.review.isEmpty()&&(view.editable||(view.connected&&view.ready&&!view.frozen));
             for(String kind:new String[]{"GOAL","GREEN","YELLOW","RED"}){

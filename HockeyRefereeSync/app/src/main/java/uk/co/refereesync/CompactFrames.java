@@ -11,7 +11,7 @@ public final class CompactFrames {
     private volatile UUID match;
     private static boolean eligible(String type){
         switch(type){
-            case "WANT":case "OFFER":case "READY":case "REVOKE":case "RELEASED":
+            case "CLOCK_SET":case "CLOCK_REPLY":case "WANT":case "OFFER":case "READY":case "REVOKE":case "RELEASED":
             case "ACK":case "EDIT":case "CANCEL":case "DELTA":case "RESYNC":case "GRANT":case "TIME":return true;
             default:return false;
         }

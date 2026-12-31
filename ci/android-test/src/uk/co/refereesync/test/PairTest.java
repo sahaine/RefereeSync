@@ -57,6 +57,20 @@ public class PairTest extends Instrumentation {
   String snapshot=(String)log.getMethod("snapshot").invoke(null);
   return snapshot.split("connect failed stage=TLS/pairing",-1).length-1;
  }
+ static boolean hasDescription(View v,String value){
+  if(value.contentEquals(v.getContentDescription()==null?"":v.getContentDescription()))return true;
+  if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)
+   if(hasDescription(((ViewGroup)v).getChildAt(i),value))return true;
+  return false;
+ }
+ void badge(String description)throws Exception{
+  AtomicBoolean found=new AtomicBoolean();
+  for(int i=0;i<40&&!found.get();i++){
+   runOnMainSync(()->found.set(hasDescription(activity.getWindow().getDecorView(),description)));
+   if(!found.get())Thread.sleep(250);
+  }
+  if(!found.get())throw new Exception("Missing badge: "+description);
+ }
  static Button button(View v,String label){
   if(v instanceof Button&&label.contentEquals(((Button)v).getText()))return (Button)v;
   if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++){
@@ -325,11 +339,12 @@ public class PairTest extends Instrumentation {
     status("pairCode",code.get()); // Captured privately by harness; never print or upload.
     Consumer<Object> observer=projection::set;
     sc.getMethod("observeAuthoritative",Consumer.class).invoke(service,observer);
-    waitFor("host ready",()->ready());status("stage","host ready");
+    waitFor("host ready",()->ready());badge("Wi-Fi active match connection");
+    badge("Master, holds incident edit control");status("stage","host ready");
     click("Start / pause clock");waitFor("clock started",()->running());
     click("GOAL · Home");waitFor("guest goal",()->score("B")==1);
     waitFor("yellow card",()->cards("YELLOW","B")==1);
-    click("Start / pause clock");waitFor("clock paused",()->!running());
+    waitFor("guest clock paused on host",()->!running());
     waitFor("card undone",()->cards("YELLOW","B")==0);
     click("GOAL · Home");waitFor("second goal",()->score("A")==2);
     waitFor("peer confirmation",()->confirmed());
@@ -348,11 +363,13 @@ public class PairTest extends Instrumentation {
     join(ip,badSecret);waitFor("wrong secret rejected",()->failures()>=1);
     String badPin=code.substring(0,32)+(code.charAt(32)=='0'?"1":"0")+code.substring(33);
     join(ip,badPin);waitFor("wrong pin rejected",()->failures()>=2);
-    join(ip,code);waitFor("guest ready",()->ready());status("stage","guest ready; bad credentials rejected");
+    join(ip,code);waitFor("guest ready",()->ready());badge("Wi-Fi active match connection");
+    badge("Slave, does not hold incident edit control");status("stage","guest ready; bad credentials rejected");
     waitFor("host clock started",()->running());
     waitFor("host goal",()->score("A")==1);
     click("GOAL · Away");waitFor("guest goal",()->score("B")==1);
     click("YELLOW · Away");waitFor("yellow confirmed",()->cards("YELLOW","B")==1&&pending()==0);
+    click("Start / pause clock");waitFor("guest clock paused",()->!running());
     // Disconnect the actual transport, preserving match state; rejoin the same host.
     engine(s->{call(s,"stopLink",new Class[]{});return null;});
     join(ip,code);waitFor("guest reconnected",()->ready());

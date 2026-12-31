@@ -37,6 +37,8 @@ public final class MatchService extends Service implements MatchTransport.Listen
     public final class LocalBinder extends Binder { MatchService service(){return MatchService.this;} }
     public static final class ViewState {
         public final MatchState state;
+        final ConnectionRoute connectionRoute;
+        final boolean clockAvailable;
         public final boolean host,connected,ready,frozen,editable,simulation,usingWifi,reconnecting,usingNearby;
         public final int pending,queueDepth;public final long rttMs,queueHighWater,queueMaxAgeMs,peerConfirmedRevision;
         public final String notice,health,transport,code,addresses,review,confirmation;
@@ -47,11 +49,14 @@ public final class MatchService extends Service implements MatchTransport.Listen
             peerConfirmedRevision=m==null?-1:m.peerConfirmedRevision();rttMs=m==null?-1:m.roundTripMs();queueDepth=s.active==null?0:s.active.queueDepth();
             queueHighWater=s.active==null?0:s.active.queueHighWater();queueMaxAgeMs=s.active==null?0:s.active.queueMaxAgeMs();
             review=m==null||m.reviewIntent()==null?"":m.reviewIntent().kind+" · "+m.reviewIntent().team;
+            clockAvailable=m!=null&&m.clockAvailable();
             host=m!=null&&m.host;connected=m!=null&&m.connected;ready=m!=null&&m.ready;
             frozen=m==null||m.frozen;editable=m!=null&&m.canEdit()&&m.reviewIntent()==null;pending=m==null?0:m.pendingCount();
             notice=!s.fatal.isEmpty()?s.fatal:m==null?"Starting":m.notice;
             health=m==null?"Starting":m.syncHealth();simulation=s.outage!=null&&s.outage.active();
             reconnecting=s.retryScheduled;usingNearby=s.active==s.nearby&&s.nearby!=null;usingWifi=s.active==s.wifi;transport=s.active==null?"None":s.active.name();
+            String liveRoute=s.active==s.nearby&&s.nearby!=null?s.nearby.route():s.active==null?"None":s.active.name();
+            connectionRoute=ConnectionRoute.of(connected&&ready,liveRoute);
             confirmation=s.active==s.nearby&&s.nearby!=null?s.nearby.confirmation():
                 s.wifi==null?"":s.wifi.confirmationCode();
             nearbyPeers=s.nearby==null?java.util.Collections.emptyList():s.nearby.candidates();

@@ -43,8 +43,9 @@ public class ProtocolTest {
         p.c.edit("REMOVE","A",last);p.pump();
         check(p.c.canEdit()&&p.h.state.incidents().size()==3,"undo transfer");
         check(p.h.state.elapsed()>=5000,"clock elapsed");
-        p.c.toggleClock();check(p.c.state.running,"guest cannot change clock");
-        p.h.toggleClock();p.pump();check(!p.h.state.running&&!p.c.state.running,"clock pause");
+        p.c.toggleClock();p.pump();check(!p.h.state.running&&!p.c.state.running,"guest clock pause");
+        p.c.toggleClock();p.pump();check(p.h.state.running&&p.c.state.running,"guest clock start");
+        p.h.toggleClock();p.pump();check(!p.h.state.running&&!p.c.state.running,"host clock pause");
 
         Pair q=new Pair();q.connect();
         q.c.edit("GOAL","A","");
