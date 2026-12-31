@@ -9,6 +9,16 @@ mkdir -p "$ANDROID_AVD_HOME"
 TMP=$(mktemp -d "${RUNNER_TEMP:-/tmp}/refereesync-test.XXXXXX")
 pa=""; pb=""; host=""
 cleanup() {
+  local rc=$?
+  if [[ $rc -ne 0 ]]; then
+    echo "Instrumentation failure summary (pairing secrets withheld):"
+    for f in host guest ah ag nh ng field seed reset; do
+      if [[ -f "$TMP/$f" ]]; then
+        echo "--- $f"
+        grep -E '^INSTRUMENTATION_RESULT: result=|^INSTRUMENTATION_STATUS: (fieldStage|bindError)=' "$TMP/$f" | cut -c1-500 || true
+      fi
+    done
+  fi
   [[ -z "$host" ]] || kill "$host" 2>/dev/null || true
   [[ -z "$pa" ]] || kill "$pa" 2>/dev/null || true
   [[ -z "$pb" ]] || kill "$pb" 2>/dev/null || true

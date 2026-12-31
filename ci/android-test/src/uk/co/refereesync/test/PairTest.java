@@ -181,11 +181,10 @@ public class PairTest extends Instrumentation {
    if(goalRow.getParent()!=parent||parent.indexOfChild(undo)>=parent.indexOfChild(goalRow))
       throw new Exception("Undo must be the first event control");
    View penalty=(View)get(activity,"penaltyClock"),total=(View)get(activity,"totalClock");
-   if(penalty==null||total==null||total.getParent()!=penalty.getParent())
-     throw new Exception("Penalty layout missing");
-   ViewGroup timeParent=(ViewGroup)total.getParent();
-   if(timeParent.indexOfChild(penalty)!=timeParent.indexOfChild(total)+1)
-     throw new Exception("Penalty not in requested position");
+   if(penalty==null||total==null||penalty.getParent()!=parent||total.getParent()==parent)
+     throw new Exception("Penalty must remain in match body; total must be pinned in header");
+   ViewGroup header=(ViewGroup)total.getParent();
+   if(header.indexOfChild(total)<0)throw new Exception("Total clock missing from header");
    View scoreLine=(View)get(activity,"scoreLine"),clockLine=(View)get(activity,"clock");
    if(scoreLine==null||clockLine==null)throw new Exception("Score or clock missing");
    ViewGroup homeColumn=(ViewGroup)scoreLine.getParent(),scoreColumn=(ViewGroup)homeColumn.getParent();
