@@ -871,7 +871,7 @@ public final class MainActivity extends Activity {
                 MatchLogExport.time(e.match),"P"+e.period+" "+MatchLogExport.time(e.periodTime),e.action,false);
             button("Share match log",this::shareMatchLog,true);
         }
-        gap(12);body.addView(label(view.state==null?"Link operators":"Match connection",19,navy,true));
+        gap(12);if(view.state==null)body.addView(label("Link operators",19,navy,true));
         if(view.state==null){
             button("Start match",()->prepareNearby(true,()->run(MatchService::startNearbyHost,true)),true);
             if(!view.host){
