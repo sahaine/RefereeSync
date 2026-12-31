@@ -88,8 +88,9 @@ public class PairTest extends Instrumentation {
   AtomicBoolean visible=new AtomicBoolean();
   for(int i=0;i<40&&!visible.get();i++){
    runOnMainSync(()->{try{
-    Object line=get(activity,"peerLine");
-    visible.set(line instanceof TextView&&((TextView)line).getText().toString().startsWith("Other phone "));
+    Object line=get(activity,"healthLine");
+    visible.set(line instanceof TextView&&((TextView)line).getText().toString().contains(" / ")&&
+      String.valueOf(((TextView)line).getContentDescription()).contains("other phone confirmed revision"));
    }catch(Exception ignored){}});
    if(!visible.get())Thread.sleep(250);
   }
@@ -128,14 +129,12 @@ public class PairTest extends Instrumentation {
    View goalRow=(View)goal.getParent();
    if(goalRow.getParent()!=parent||parent.indexOfChild(undo)>=parent.indexOfChild(goalRow))
       throw new Exception("Undo must be the first event control");
-   View peer=(View)get(activity,"peerLine"),penalty=(View)get(activity,"penaltyClock");
-   View total=(View)get(activity,"totalClock"),role=(View)badgeParent;
-   if(peer==null||penalty==null||total==null||role.getParent()!=peer.getParent()||
-      total.getParent()!=penalty.getParent())throw new Exception("Status layout missing");
-   ViewGroup statusParent=(ViewGroup)role.getParent(),timeParent=(ViewGroup)total.getParent();
-   if(statusParent.indexOfChild(peer)!=statusParent.indexOfChild(role)+1||
-      timeParent.indexOfChild(penalty)!=timeParent.indexOfChild(total)+1)
-     throw new Exception("Status or penalty not in requested position");
+   View penalty=(View)get(activity,"penaltyClock"),total=(View)get(activity,"totalClock");
+   if(penalty==null||total==null||total.getParent()!=penalty.getParent())
+     throw new Exception("Penalty layout missing");
+   ViewGroup timeParent=(ViewGroup)total.getParent();
+   if(timeParent.indexOfChild(penalty)!=timeParent.indexOfChild(total)+1)
+     throw new Exception("Penalty not in requested position");
    View scoreLine=(View)get(activity,"scoreLine"),clockLine=(View)get(activity,"clock");
    if(scoreLine==null||clockLine==null)throw new Exception("Score or clock missing");
    ViewGroup scoreColumn=(ViewGroup)scoreLine.getParent(),timeColumn=(ViewGroup)clockLine.getParent();

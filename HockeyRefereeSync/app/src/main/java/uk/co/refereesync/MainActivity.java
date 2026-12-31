@@ -23,7 +23,7 @@ public final class MainActivity extends Activity {
     private MatchService service;
     private MatchService.ViewState view;
     private LinearLayout body;
-    private TextView scoreLine,clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,localTime,healthLine,peerLine,linkLine;
+    private TextView scoreLine,clock,periodClock,penaltyClock,totalClock,breakClock,cornerClock,localTime,healthLine,linkLine;
     private String renderedKey="";
     private final LinkedHashMap<String,String[]> pendingPrompts=new LinkedHashMap<>();
     private AlertDialog scorerDialog;
@@ -460,11 +460,24 @@ public final class MainActivity extends Activity {
         return view.transport+" · "+view.notice;
     }
     private String healthText(){
-        return "Sync: "+view.health+" · Rev "+view.state.revision;
+        return "Sync: "+view.health+" · Rev "+view.state.revision+" / "+
+            (view.peerConfirmedRevision<0?"–":Long.toString(view.peerConfirmedRevision));
     }
-    private String peerText(){
-        return view.peerConfirmedRevision<0?"Other phone: awaiting confirmation":
-            "Other phone confirmed rev "+view.peerConfirmedRevision;
+    private void updateHealthLine(){
+        if(healthLine==null||view==null||view.state==null)return;
+        String local="Sync: "+view.health+" · Rev "+view.state.revision;
+        String text=healthText();
+        if(!text.contentEquals(healthLine.getText())){
+            android.text.SpannableString styled=new android.text.SpannableString(text);
+            styled.setSpan(new android.text.style.ForegroundColorSpan(Color.BLACK),0,local.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            styled.setSpan(new android.text.style.ForegroundColorSpan(0xff737b83),local.length(),text.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            healthLine.setText(styled);
+        }
+        healthLine.setContentDescription("Sync: "+view.health+"; this phone revision "+view.state.revision+
+            (view.peerConfirmedRevision<0?"; other phone awaiting confirmation":
+             "; other phone confirmed revision "+view.peerConfirmedRevision));
     }
     private void updateLiveLabels(){
         if(view==null)return;
@@ -485,9 +498,7 @@ public final class MainActivity extends Activity {
                 (CornerDetails.duration(corner.target)==0?"Re-award":left>0?"Preparation "+format((left+999)/1000*1000):"Preparation time elapsed"));
         }
         setText(localTime,"Current local time "+new java.text.SimpleDateFormat("HH:mm:ss",Locale.UK).format(new Date()));
-        setText(healthLine,healthText());
-        if(healthLine!=null)healthLine.setContentDescription(healthText());
-        setText(peerLine,peerText());
+        updateHealthLine();
     }
     private String penaltyText(MatchState m){
         StringBuilder b=new StringBuilder();long elapsed=m.elapsed();
@@ -638,7 +649,7 @@ public final class MainActivity extends Activity {
             body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(18),dp(16),dp(28));
             scroll.addView(body);setContentView(scroll);
         }else body.removeAllViews();
-        scoreLine=clock=periodClock=penaltyClock=totalClock=breakClock=cornerClock=localTime=healthLine=peerLine=linkLine=null;
+        scoreLine=clock=periodClock=penaltyClock=totalClock=breakClock=cornerClock=localTime=healthLine=linkLine=null;
         LinearLayout heading=new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         ImageView mark=new ImageView(this);
@@ -672,12 +683,11 @@ public final class MainActivity extends Activity {
             roleRow.addView(new RoleBadge(this,master,view.connected&&view.ready));
             LinearLayout.LayoutParams icons=new LinearLayout.LayoutParams(-2,-2);icons.leftMargin=dp(5);
             roleRow.addView(new ConnectionBadge(this,view.connectionRoute,true),icons);
-            healthLine=label(healthText(),12,muted,true);
+            healthLine=label("",12,Color.BLACK,true);
             healthLine.setSingleLine(true);healthLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,-2,1);hp.leftMargin=dp(3);
             roleRow.addView(healthLine,hp);
             body.addView(roleRow);
-            peerLine=label(peerText(),14,muted,false);body.addView(peerLine);
             gap(10);
             LinearLayout scoreboard=new LinearLayout(this);scoreboard.setOrientation(LinearLayout.HORIZONTAL);
             scoreboard.setGravity(Gravity.CENTER_VERTICAL);
