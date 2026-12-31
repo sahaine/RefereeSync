@@ -1,0 +1,41 @@
+package uk.co.refereesync;
+
+/** Typed, bounded metadata stored in the existing event target field.
+ * REMOVE targets remain event IDs and are never interpreted as player details. */
+public final class IncidentDetails {
+    private IncidentDetails(){}
+    private static String player(String s){
+        if(s==null||!s.matches("[0-9]{1,3}"))throw new IllegalArgumentException("Enter a player number (0–999)");
+        return Integer.toString(Integer.parseInt(s));
+    }
+    public static String player(String number,long penaltyMs){
+        if(penaltyMs<0||penaltyMs>86400000L)throw new IllegalArgumentException("Invalid penalty duration");
+        return "p:"+player(number)+":"+penaltyMs;
+    }
+    public static String substitution(String off,String on){
+        String a=player(off),b=player(on);
+        if(a.equals(b))throw new IllegalArgumentException("Enter different off/on player numbers");
+        return "s:"+a+":"+b;
+    }
+    public static void validate(String kind,String target){
+        if(target.isEmpty())return; // Quick-entry incidents have no player details.
+        String[] f=target.split(":",-1);
+        if(kind.equals("SUB")){
+            if(f.length!=3||!f[0].equals("s")||player(f[1]).equals(player(f[2])))
+                throw new IllegalArgumentException("Enter different off/on player numbers");
+        }else {
+            if(f.length!=3||!f[0].equals("p"))throw new IllegalArgumentException("Invalid player details");
+            player(f[1]);long ms=Long.parseLong(f[2]);
+            if(ms<0||ms>86400000L||kind.equals("GOAL")&&ms!=0)throw new IllegalArgumentException("Invalid penalty duration");
+        }
+    }
+    public static String display(String kind,String target){
+        if(target.isEmpty())return "";
+        String[] f=target.split(":",-1);
+        return kind.equals("SUB")?" · #"+f[1]+" off, #"+f[2]+" on":" · #"+f[1];
+    }
+    public static long penaltyMs(String target){
+        if(target.isEmpty())return 0;
+        String[] f=target.split(":",-1);return f[0].equals("p")?Long.parseLong(f[2]):0;
+    }
+}

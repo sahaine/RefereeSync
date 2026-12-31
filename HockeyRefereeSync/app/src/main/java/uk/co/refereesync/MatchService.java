@@ -147,7 +147,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
     }
     /** Accept only validated, locally authorised watch intents. Session still arbitrates edit locks. */
     public void submitWatchIntent(String kind,String team,String target){
-        if(!java.util.Arrays.asList("GOAL","GREEN","YELLOW","RED","REMOVE").contains(kind)||
+        if(!java.util.Arrays.asList("GOAL","GREEN","YELLOW","RED","REMOVE","SUB").contains(kind)||
            !java.util.Arrays.asList("A","B").contains(team)||target==null||target.length()>80||
            ("REMOVE".equals(kind)&&target.isEmpty()))throw new IllegalArgumentException("Invalid watch intent");
         perform(s->s.session.edit(kind,team,target));

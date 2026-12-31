@@ -53,11 +53,12 @@ public final class MatchState {
         public Edit(String id,String kind,String team,String target,long at) {
             if(id==null || id.length()>80 || id.isEmpty() || at<0 || at>86400000L)
                 throw new IllegalArgumentException("Invalid edit");
-            if(!Arrays.asList("GOAL","GREEN","YELLOW","RED","REMOVE").contains(kind))
+            if(!Arrays.asList("GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD").contains(kind))
                 throw new IllegalArgumentException("Invalid incident");
             if(!"A".equals(team) && !"B".equals(team)) throw new IllegalArgumentException("Invalid team");
             if(target==null || target.length()>80 || ("REMOVE".equals(kind)&&target.isEmpty()))
                 throw new IllegalArgumentException("Invalid target");
+            if(!kind.equals("REMOVE")&&!kind.equals("FORMAT")&&!kind.equals("PERIOD"))IncidentDetails.validate(kind,target);
             this.id=id;this.kind=kind;this.team=team;this.target=target;this.at=at;
         }
         public String encode(){return Wire.pack(id,kind,team,target,Long.toString(at));}
@@ -70,7 +71,33 @@ public final class MatchState {
     private final LongSupplier now;
     public MatchState(LongSupplier now){this(now,UUID.randomUUID().toString());}
     private MatchState(LongSupplier now,String session){this.now=now;anchorMs=now.getAsLong();this.session=session;}
-    public long elapsed(){return Math.min(86400000L,baseMs+(running?Math.max(0,now.getAsLong()-anchorMs):0));}
+    public int[] format(){
+        for(int i=log.size()-1;i>=0;i--)if(log.get(i).kind.equals("FORMAT")){
+            String[] f=log.get(i).target.split("x",-1);return new int[]{Integer.parseInt(f[0]),Integer.parseInt(f[1])};
+        }
+        return new int[]{4,15};
+    }
+    public int period(){int p=1;for(Edit e:log)if(e.kind.equals("PERIOD"))p++;return p;}
+    public long periodEnd(){return (long)period()*format()[1]*60000L;}
+    public long elapsed(){return Math.min(periodEnd(),baseMs+(running?Math.max(0,now.getAsLong()-anchorMs):0));}
+    public boolean canConfigure(){
+        if(!clockEvents.isEmpty()||running||baseMs!=0)return false;
+        for(Edit e:log)if(!e.kind.equals("FORMAT"))return false;
+        return true;
+    }
+    public boolean canAdvance(){return !running&&elapsed()>=periodEnd()&&period()<format()[0];}
+    public boolean atPeriodEnd(){return elapsed()>=periodEnd();}
+    public static void validateFormat(String value){
+        if(value==null||!value.matches("[1-9][0-9]?x[1-9][0-9]{0,2}"))throw new IllegalArgumentException("Invalid match format");
+        String[] f=value.split("x");int periods=Integer.parseInt(f[0]),minutes=Integer.parseInt(f[1]);
+        if(periods>20||minutes>180||(long)periods*minutes>1440)throw new IllegalArgumentException("Invalid match format");
+    }
+    /** Validate user actions against the current live state, not while restoring history. */
+    public void validateAction(Edit e){
+        if(e.kind.equals("FORMAT")){validateFormat(e.target);if(!canConfigure())throw new IllegalArgumentException("Set format before starting the clock");}
+        if(e.kind.equals("PERIOD")&&(!canAdvance()||!e.target.equals(Integer.toString(period()+1))))
+            throw new IllegalArgumentException("Finish the current period first");
+    }
     public void toggleClock(){baseMs=elapsed();anchorMs=now.getAsLong();running=!running;}
     /** Stable proof of the immutable log prefix; excludes ticking clock time. */
     public String prefixProof(int count){
@@ -87,12 +114,17 @@ public final class MatchState {
     public boolean contains(String id){for(Edit e:log)if(e.id.equals(id))return true;return false;}
     public LinkedHashMap<String,Edit> incidents(){
         LinkedHashMap<String,Edit> result=new LinkedHashMap<>();
-        for(Edit e:log) if(e.kind.equals("REMOVE"))result.remove(e.target);else result.put(e.id,e);
+        for(Edit e:log) if(e.kind.equals("REMOVE"))result.remove(e.target);
+        else if(!e.kind.equals("FORMAT")&&!e.kind.equals("PERIOD"))result.put(e.id,e);
         return result;
     }
     public boolean apply(Edit e){
         if(contains(e.id))return false;
         if(log.size()>=MAX_EDITS)throw new IllegalStateException("Match log is full");
+        if(e.kind.equals("FORMAT")){validateFormat(e.target);if(e.at!=0)throw new IllegalArgumentException("Invalid format time");}
+        if(e.kind.equals("PERIOD")&&(!e.target.matches("[2-9]|1[0-9]|20")||
+            Integer.parseInt(e.target)!=period()+1||period()>=format()[0]||e.at<periodEnd()))
+            throw new IllegalArgumentException("Invalid period");
         if(e.kind.equals("REMOVE") && !incidents().containsKey(e.target))
             throw new IllegalArgumentException("Incident no longer exists");
         log.add(e);return true;

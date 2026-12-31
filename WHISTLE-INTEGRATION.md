@@ -68,3 +68,35 @@ prototype. Confirm the contracts with the Whistle maintainer.
 
 The adapter has JVM tests and the service hook is exercised by the Android
 emulator integration test. No live Whistle account or API is called.
+
+## Match-workflow comparison (lab 2.1)
+
+The following is an independent implementation, not a claim of full Whistle parity.
+The supplied 4.2.305 package exposes period, score, card, substitution, extra-timer
+and watch-message concepts in its static metadata. This does not establish every
+screen, rule or server contract.
+
+| Area | Lab behaviour | Remaining gap |
+|---|---|---|
+| Score and cards | Quick entry, player-number entry, undo, shared event log | Custom score/card types and full in-place editing |
+| Substitutions | Record off/on shirt numbers, sync and undo | Squad roster and substitution rules |
+| Periods | Configurable count and minutes, automatic end, next period | Separate interval/injury/extra-time timers and shootouts |
+| Penalties | Optional per-card countdown in match time; pauses with clock | Sport-specific suspension rules, early release and alerts |
+| Clock | Exclusive master handover, start/pause/resume history with pause duration | Whistle's exact clock and period semantics need confirmation |
+| Watch and cloud | Validated watch-intent seam and vendor gateway | No actual Wear OS app, Whistle authentication or live server integration |
+
+Set the format before starting the clock. Default is four 15-minute periods;
+change it to suit the competition. The host stops the clock at the boundary.
+Advance with **Next period**, then start the clock. The player-incident form
+accepts a penalty duration in seconds; zero means no countdown. Quick card
+buttons do not assign a timed penalty.
+
+Bluetooth recovery watches Android adapter state, reopens the host RFCOMM
+listener when Bluetooth returns, and restarts guest discovery. A short bounded
+discovery window after Wi-Fi linking helps cache Bluetooth candidates before
+fallback. Android permissions, discoverability, device behaviour and radio range
+still determine whether a candidate can be found. Test with Wi-Fi off on both
+phones, then switch Bluetooth off/on on the joining phone. Compare the active
+Bluetooth badges and record a new goal on both phones after recovery. If no
+candidate was discovered while the host was discoverable, use Android pairing
+or start a new nearby link; the prototype cannot bypass Android restrictions.

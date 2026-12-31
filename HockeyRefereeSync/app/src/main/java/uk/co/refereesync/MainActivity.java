@@ -23,7 +23,7 @@ public final class MainActivity extends Activity {
     private MatchService service;
     private MatchService.ViewState view;
     private LinearLayout body;
-    private TextView clock;
+    private TextView clock,periodClock,penaltyClock;
     private ScrollView scroll;
     private boolean wantWifiDetails=false,testsRunning=false,advanced=false;
     private Runnable afterPermission,nearbyAction;
@@ -61,7 +61,11 @@ public final class MainActivity extends Activity {
         public void onServiceDisconnected(ComponentName n){service=null;view=null;render();}
     };
     private final Runnable tick=new Runnable(){public void run(){
-        if(clock!=null&&view!=null&&view.state!=null)clock.setText(format(view.state.elapsed()));
+        if(clock!=null&&view!=null&&view.state!=null){
+            clock.setText(format(view.state.elapsed()));
+            if(periodClock!=null)periodClock.setText(periodText(view.state));
+            if(penaltyClock!=null)penaltyClock.setText(penaltyText(view.state));
+        }
         ui.postDelayed(this,250);
     }};
     @Override public void onCreate(Bundle b){
@@ -365,6 +369,76 @@ public final class MainActivity extends Activity {
         b.setTextColor(enabled?Color.WHITE:muted);b.setBackground(bg(enabled?navy:0xffdce3e7,10));b.setEnabled(enabled);
         b.setOnClickListener(v->action.run());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(5);body.addView(b,p);
     }
+    private String periodText(MatchState m){
+        return "Period "+m.period()+" / "+m.format()[0]+" · "+format(Math.max(0,m.periodEnd()-m.elapsed()))+" remaining";
+    }
+    private String penaltyText(MatchState m){
+        StringBuilder b=new StringBuilder();long elapsed=m.elapsed();
+        for(Edit e:m.incidents().values()){
+            if(!Arrays.asList("GREEN","YELLOW","RED").contains(e.kind))continue;
+            long duration=IncidentDetails.penaltyMs(e.target);
+            if(duration<=0)continue;
+            long left=Math.max(0,duration-Math.max(0,elapsed-e.at));
+            if(left>0){if(b.length()>0)b.append("\n");
+                b.append(e.team).append(" · ").append(e.kind).append(IncidentDetails.display(e.kind,e.target))
+                    .append(" · ").append(format((left+999)/1000*1000));}
+        }
+        return b.length()==0?"No timed penalties active":b.toString();
+    }
+    private EditText number(String hint){
+        EditText t=new EditText(this);t.setHint(hint);t.setSingleLine(true);
+        t.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);return t;
+    }
+    private Spinner choices(String[] values){
+        Spinner s=new Spinner(this);s.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,values));return s;
+    }
+    private LinearLayout form(){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20),dp(8),dp(20),0);return box;
+    }
+    private void configureFormat(){
+        LinearLayout box=form();EditText periods=number("Number of periods"),minutes=number("Minutes per period");
+        MatchState m=view.state;periods.setText(Integer.toString(m.format()[0]));minutes.setText(Integer.toString(m.format()[1]));
+        box.addView(periods);box.addView(minutes);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Match format").setView(box)
+            .setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
+        d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{
+            String f=periods.getText().toString()+"x"+minutes.getText().toString();
+            try{MatchState.validateFormat(f);run(s->s.session.edit("FORMAT","A",f),false);d.dismiss();}
+            catch(RuntimeException e){minutes.setError("Use 1–20 periods, 1–180 minutes, max 24 hours");}
+        }));d.show();
+    }
+    private void playerIncident(){
+        LinearLayout box=form();
+        Spinner kind=choices(new String[]{"GOAL","GREEN","YELLOW","RED","SUB"});
+        Spinner team=choices(new String[]{"Home","Away"});
+        EditText player=number("Player number / off"),on=number("Player on (substitution)"),
+            seconds=number("Penalty seconds (0 = no timer)");
+        box.addView(kind);box.addView(team);box.addView(player);box.addView(on);box.addView(seconds);
+        on.setVisibility(View.GONE);seconds.setVisibility(View.GONE);
+        kind.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(AdapterView<?> a){}
+            public void onItemSelected(AdapterView<?> a,View v,int pos,long id){
+                on.setVisibility(pos==4?View.VISIBLE:View.GONE);
+                seconds.setVisibility(pos>=1&&pos<=3?View.VISIBLE:View.GONE);
+                seconds.setText(pos==1?"120":pos==2?"300":"0");
+            }
+        });
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Record player incident").setView(box)
+            .setPositiveButton("Record",null).setNegativeButton("Cancel",null).create();
+        d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{
+            String k=kind.getSelectedItem().toString(),t=team.getSelectedItemPosition()==0?"A":"B";
+            try{
+                String n=player.getText().toString(),target;
+                if(k.equals("SUB"))target=IncidentDetails.substitution(n,on.getText().toString());
+                else {
+                    long ms=k.equals("GOAL")?0:Math.multiplyExact(Long.parseLong(seconds.getText().toString()),1000L);
+                    target=IncidentDetails.player(n,ms);
+                }
+                run(s->s.session.edit(k,t,target),false);d.dismiss();
+            }catch(RuntimeException e){player.setError(e.getMessage()==null?"Check player and duration":e.getMessage());}
+        }));d.show();
+    }
     private String formatPause(long ms){
         long sec=ms/1000;return sec>=3600?String.format(Locale.UK,"%d:%02d:%02d",sec/3600,(sec/60)%60,sec%60):
             String.format(Locale.UK,"%02d:%02d",sec/60,sec%60);
@@ -384,7 +458,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 2.0",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 2.1",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -403,6 +477,7 @@ public final class MainActivity extends Activity {
             gap(10);body.addView(label("HOME                      AWAY",12,muted,true));
             body.addView(label(m.score("A")+"       :       "+m.score("B"),38,navy,true));
             clock=label(format(m.elapsed()),28,navy,true);body.addView(clock);
+            periodClock=label(periodText(m),15,muted,true);body.addView(periodClock);
             body.addView(label("Sync: "+view.health+" · Revision "+m.revision+" · "+(view.editable?"Editable":"Read only"),15,muted,true));
             if(view.host)body.addView(label(view.peerConfirmedRevision<0?"Other phone: awaiting confirmation":
                 "Other phone confirmed revision "+view.peerConfirmedRevision,14,muted,false));
@@ -413,12 +488,17 @@ public final class MainActivity extends Activity {
             }
             if(view.pending>0)body.addView(label(view.pending+" pending edit(s)",14,orange,true));
             button("Start / pause clock",()->run(s->s.session.toggleClock(),false),view.clockAvailable);
+            if(m.canConfigure())button("Match format",this::configureFormat,!view.frozen&&(view.editable||view.connected&&view.ready));
+            if(m.canAdvance())button("Next period",()->run(s->s.session.edit("PERIOD","A",Integer.toString(m.period()+1)),false),
+                !view.frozen&&(view.editable||view.connected&&view.ready));
             gap(8);body.addView(label("Record incident",19,navy,true));
             boolean enabled=view.review.isEmpty()&&(view.editable||(view.connected&&view.ready&&!view.frozen));
             for(String kind:new String[]{"GOAL","GREEN","YELLOW","RED"}){
                 for(String team:new String[]{"A","B"})
                     button(kind+" · "+(team.equals("A")?"Home":"Away"),()->run(s->s.session.edit(kind,team,""),false),enabled);
             }
+            button("Player incident / substitution",this::playerIncident,enabled);
+            penaltyClock=label(penaltyText(m),14,muted,false);body.addView(penaltyClock);
             Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
             button("Undo last incident",()->run(s->{if(undo!=null)s.session.edit("REMOVE",undo.team,undo.id);},false),enabled&&undo!=null);
             gap(8);body.addView(label("Match log",18,navy,true));
@@ -433,7 +513,9 @@ public final class MainActivity extends Activity {
                 if(m.clockEventsDropped>0)body.addView(label(m.clockEventsDropped+" older clock entries omitted",12,muted,false));
             }
             ArrayList<Edit> list=new ArrayList<>(m.incidents().values());Collections.reverse(list);
-            for(Edit e:list)body.addView(label(format(e.at)+" · "+e.team+" · "+e.kind,14,navy,false));
+            for(Edit e:list)body.addView(label(format(e.at)+" · "+e.team+" · "+e.kind+IncidentDetails.display(e.kind,e.target),14,navy,false));
+            for(Edit e:m.log)if(e.kind.equals("FORMAT")||e.kind.equals("PERIOD"))
+                body.addView(label(format(e.at)+" · "+(e.kind.equals("FORMAT")?"Format "+e.target:"Period "+e.target+" started"),14,muted,false));
         }
         gap(12);body.addView(label(view.state==null?"Link operators":"Match connection",19,navy,true));
         if(view.state==null){

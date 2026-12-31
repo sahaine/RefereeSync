@@ -15,7 +15,7 @@ public final class PacketCodec {
     private static final int MAGIC=0xd5, MAX=65535;
     private static final String[] TYPES={"","HELLO","STATE","WANT","OFFER","READY","REVOKE",
         "RELEASED","EDIT","CANCEL","ERROR","PING","PONG","SIM_BEGIN","SIM_RESUME","SIM_ACK","DELTA","RESYNC","GRANT","PATCH","TIME","ACK","CLOCK_SET","CLOCK_REPLY"};
-    private static final String[] KINDS={"GOAL","GREEN","YELLOW","RED","REMOVE"};
+    private static final String[] KINDS={"GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD"};
     private static final java.util.function.LongSupplier ZERO=()->0L;
     private static int index(String[] a,String s)throws IOException{
         for(int i=0;i<a.length;i++)if(a[i].equals(s))return i;
@@ -124,9 +124,9 @@ public final class PacketCodec {
                 case "HELLO":
                     if(f.length!=6&&f.length!=9)throw new IOException("HELLO");
                     id(o,f[1]);num(o,positive(f[2]));journal(o,f[3]);o.writeBoolean(Boolean.parseBoolean(f[4]));num(o,positive(f[5]));
-                    if("6".equals(f[5])||"7".equals(f[5])||"8".equals(f[5])||"9".equals(f[5])||"10".equals(f[5])||"11".equals(f[5])){
+                    if("6".equals(f[5])||"7".equals(f[5])||"8".equals(f[5])||"9".equals(f[5])||"10".equals(f[5])||"11".equals(f[5])||"12".equals(f[5])){
                         if(f.length!=9)throw new IOException("HELLO proof");
-                        num(o,positive(f[6]));num(o,positive(f[7]));if(f[5].equals("7")||f[5].equals("8")||f[5].equals("9")||f[5].equals("10")||f[5].equals("11"))proof(o,f[8]);else str(o,f[8],64);
+                        num(o,positive(f[6]));num(o,positive(f[7]));if(f[5].equals("7")||f[5].equals("8")||f[5].equals("9")||f[5].equals("10")||f[5].equals("11")||f[5].equals("12"))proof(o,f[8]);else str(o,f[8],64);
                     }else if(f.length!=6)throw new IOException("HELLO version");break;
                 case "CLOCK_SET":
                     if(f.length!=5||!(f[4].equals("true")||f[4].equals("false")))throw new IOException("Clock set");
@@ -180,9 +180,9 @@ public final class PacketCodec {
             switch(t){
                 case "HELLO":{
                     String sid=id(i),ep=Long.toString(num(i)),j=journal(i),rel=Boolean.toString(i.readBoolean()),v=Long.toString(num(i));
-                    if(v.equals("6")||v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")){
+                    if(v.equals("6")||v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")){
                         String rev=Long.toString(num(i)),count=Long.toString(num(i));
-                        f=Wire.pack(t,sid,ep,j,rel,v,rev,count,(v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11"))?proof(i):str(i,64));
+                        f=Wire.pack(t,sid,ep,j,rel,v,rev,count,(v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12"))?proof(i):str(i,64));
                     }else f=Wire.pack(t,sid,ep,j,rel,v);break;
                 }
                 case "CLOCK_SET":f=Wire.pack(t,id(i),Long.toString(num(i)),Long.toString(num(i)),Boolean.toString(i.readBoolean()));break;

@@ -2,7 +2,7 @@ package uk.co.refereesync;
 
 import android.annotation.SuppressLint;
 import android.bluetooth.*;
-import android.content.Context;
+import android.content.*;
 import android.net.*;
 import android.os.*;
 import java.io.*;
@@ -28,7 +28,75 @@ final class NearbyLink implements MatchTransport {
     private volatile Channel current;
     private volatile Closeable pending;
     private ServerSocket server;private BluetoothServerSocket btServer;
+    private boolean adapterReceiverRegistered,radioListening;
     private int retry;
+    private BroadcastReceiver adapterReceiver;
+    private void watchAdapter(int g){
+        if(adapterReceiverRegistered)return;
+        adapterReceiver=new BroadcastReceiver(){
+            @Override public void onReceive(Context c,Intent i){
+                if(g!=generation||!BluetoothAdapter.ACTION_STATE_CHANGED.equals(i.getAction()))return;
+                int state=i.getIntExtra(BluetoothAdapter.EXTRA_STATE,BluetoothAdapter.ERROR);
+                if(state==BluetoothAdapter.STATE_OFF||state==BluetoothAdapter.STATE_TURNING_OFF){
+                    DiagLog.i("NEARBY","Bluetooth off; preserving match pairing");
+                    close(btServer);btServer=null;
+                    Closeable p=pending;if(p instanceof BluetoothSocket)close(p);
+                    Channel link=current;
+                    if(link!=null&&"Nearby radio".equals(link.route)){
+                        close(link.frames);lost(g,link);
+                    }
+                }else if(state==BluetoothAdapter.STATE_ON){
+                    DiagLog.i("NEARBY","Bluetooth on; restoring radio discovery");
+                    failures.keySet().removeIf(k->k.startsWith("B:"));
+                    if(hosting)startRadioHost(g);
+                    else if(current==null){
+                        searching=true;radio.search();discoveryChanged();
+                        if(token!=null){resume(g);scheduleResume(g);}
+                    }else if("Local network".equals(current.route)){
+                        radio.search();scheduleRadioStop(g);
+                    }
+                }
+            }
+        };
+        try{
+            IntentFilter f=new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
+            if(Build.VERSION.SDK_INT>=33)context.registerReceiver(adapterReceiver,f,null,engine,Context.RECEIVER_EXPORTED);
+            else context.registerReceiver(adapterReceiver,f,null,engine);
+            adapterReceiverRegistered=true;
+        }catch(RuntimeException e){DiagLog.w("NEARBY","Bluetooth state monitoring unavailable");}
+    }
+    private void unwatchAdapter(){
+        if(adapterReceiverRegistered)try{context.unregisterReceiver(adapterReceiver);}catch(RuntimeException ignored){}
+        adapterReceiverRegistered=false;adapterReceiver=null;
+    }
+    /** Android closes RFCOMM listeners when Bluetooth is switched off. Recreate
+     * them after STATE_ON rather than relying on the dead server socket. */
+    private void startRadioHost(int g){
+        if(g!=generation||!hosting||radioListening||!radio.available())return;
+        radioListening=true;
+        new Thread(()->{
+            BluetoothServerSocket ss=null;
+            try{
+                BluetoothAdapter a=radio.adapter();if(a==null||!a.isEnabled())return;
+                ss=a.listenUsingInsecureRfcommWithServiceRecord(
+                    "RefereeSync "+TlsChannel.hex(id).substring(0,4),NearbyRadio.SERVICE);
+                synchronized(this){if(g!=generation){close(ss);return;}btServer=ss;}
+                while(g==generation&&hosting){
+                    BluetoothSocket socket=ss.accept();
+                    incoming(g,socket,socket.getInputStream(),socket.getOutputStream(),"Nearby radio");
+                }
+            }catch(Exception e){if(g==generation&&radio.available())DiagLog.w("NEARBY","Radio listener unavailable");}
+            finally{
+                close(ss);final BluetoothServerSocket ended=ss;
+                engine.post(()->{
+                    if(g!=generation)return;
+                    if(btServer==ended)btServer=null;
+                    radioListening=false;
+                    if(hosting&&radio.available())engine.postDelayed(()->startRadioHost(g),3000);
+                });
+            }
+        },"nearby-radio-host").start();
+    }
     static final class Candidate {
         final String key,label,ip,publicId;final BluetoothDevice device;
         final TransportPolicy.Route route;
@@ -63,7 +131,7 @@ final class NearbyLink implements MatchTransport {
             close(server);server=null;close(btServer);btServer=null;
             token=null;id=null;failures.clear();knownRadio.clear();writes.clear();
         }
-        lan.stop();radio.stop();
+        unwatchAdapter();radioListening=false;lan.stop();radio.stop();
     }
     public void destroy(){stop();writes.close();}
     void host(){
@@ -78,15 +146,7 @@ final class NearbyLink implements MatchTransport {
                 while(g==generation){Socket s=ss.accept();s.setSoTimeout(70000);incoming(g,s,s.getInputStream(),s.getOutputStream(),"Local network");}
             }catch(Exception e){if(g==generation)DiagLog.w("NEARBY","Local listener unavailable");}
         },"nearby-local-host").start();
-        new Thread(()->{
-            try{
-                BluetoothAdapter a=radio.adapter();if(a==null||!a.isEnabled())return;
-                BluetoothServerSocket ss=a.listenUsingInsecureRfcommWithServiceRecord(
-                    "RefereeSync "+publicId.substring(0,4),NearbyRadio.SERVICE);
-                synchronized(this){if(g!=generation){close(ss);return;}btServer=ss;}
-                while(g==generation){BluetoothSocket s=ss.accept();incoming(g,s,s.getInputStream(),s.getOutputStream(),"Nearby radio");}
-            }catch(Exception e){if(g==generation)DiagLog.w("NEARBY","Radio listener unavailable");}
-        },"nearby-radio-host").start();
+        watchAdapter(g);startRadioHost(g);
     }
     private void incoming(int g,Closeable socket,InputStream in,OutputStream out,String route){
         if(g!=generation||!accepting.compareAndSet(false,true)){close(socket);return;}
@@ -105,8 +165,16 @@ final class NearbyLink implements MatchTransport {
         engine.postDelayed(()->{synchronized(this){if(g==generation&&pending==socket){close(socket);gate.decide(false);}}},75000);
     }
     private void changed(){engine.post(()->listener.status("Compare the linking code on both phones"));}
+    private void scheduleRadioStop(int g){
+        // A fast Wi-Fi handshake can finish before Bluetooth inquiry/SDP has
+        // reported the host. Keep a bounded discovery window to cache candidates
+        // for later authenticated fallback, rather than stopping after 15 seconds.
+        engine.postDelayed(()->{
+            if(g==generation&&current!=null){discoveryChanged();radio.stop();}
+        },60000);
+    }
     void search(){
-        stop();searching=true;final int g=generation;
+        stop();searching=true;final int g=generation;watchAdapter(g);
         listener.status("Finding nearby matches");startSearch(g);
     }
     private void startSearch(int g){
@@ -117,6 +185,7 @@ final class NearbyLink implements MatchTransport {
         ArrayList<Candidate> out=new ArrayList<>();
         for(LanDiscovery.Peer p:lan.peers())
             out.add(new Candidate("W:"+p.pin,p.name,p.ip,p.pin,null,TransportPolicy.Route.LOCAL));
+        if(!radio.available())return out;
         Map<String,BluetoothDevice> radios=new TreeMap<>(knownRadio);
         for(BluetoothDevice d:radio.devices())try{radios.put(d.getAddress(),d);}catch(SecurityException ignored){}
         for(BluetoothDevice d:radios.values())try{
@@ -178,7 +247,7 @@ final class NearbyLink implements MatchTransport {
                     wifi.bindSocket(s);s.connect(new InetSocketAddress(InetAddress.getByAddress(LanAuth.parseIPv4(c.ip)),PORT),5000);
                     s.setSoTimeout(70000);s.setTcpNoDelay(true);in=s.getInputStream();out=s.getOutputStream();
                 }else{
-                    BluetoothAdapter a=radio.adapter();if(a==null)throw new IOException("Radio unavailable");
+                    BluetoothAdapter a=radio.adapter();if(a==null||!radio.available())throw new IOException("Radio unavailable");
                     radio.cancelScan();
                     BluetoothSocket s=c.device.createInsecureRfcommSocketToServiceRecord(NearbyRadio.SERVICE);
                     socket=s;synchronized(this){if(g!=generation){close(s);return;}pending=s;}
@@ -216,7 +285,7 @@ final class NearbyLink implements MatchTransport {
             if(old!=null)listener.closed("Link switched");
             if(!hosting){
                 lan.stop();
-                engine.postDelayed(()->{if(g==generation&&current!=null){discoveryChanged();radio.stop();}},15000);
+                scheduleRadioStop(g);
             }
             listener.opened("Nearby link","nearby");
         });

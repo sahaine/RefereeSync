@@ -41,7 +41,7 @@ public final class Session {
     // Never replay this intent after a disconnect or process restart.
     private Boolean clockIntent=null;
     public boolean clockAvailable(){
-        return state!=null&&!frozen&&!quarantined&&!recoveryHold&&clockIntent==null&&pending==null&&
+        return state!=null&&(!state.atPeriodEnd()||state.running)&&!frozen&&!quarantined&&!recoveryHold&&clockIntent==null&&pending==null&&
             (canEdit()&&host || connected&&ready&&journal.isEmpty()&&!releasing);
     }
     public long roundTripMs(){return rttMs;}
@@ -150,7 +150,7 @@ public final class Session {
         peerConfirmedRevision=peerConfirmedEpoch=-1;
         lastRx=lastPing=lastClockSync=now.getAsLong();rttMs=-1;log("LINK_OPEN");
         notice="Connecting match state";
-        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"11",
+        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"12",
             state==null?"0":Long.toString(state.revision),state==null?"0":Integer.toString(state.log.size()),
             state==null?"":state.prefixProof(state.log.size()));
         persist.run();
@@ -169,6 +169,7 @@ public final class Session {
         if(clockIntent!=null){notice="Clock handover is pending";return;}
         if(reviewIntent!=null){notice="Review the previous unrecorded tap first";return;}
         Edit e=new Edit(UUID.randomUUID().toString(),kind,team,target==null?"":target,state.elapsed());
+        try{state.validateAction(e);}catch(IllegalArgumentException ex){notice=ex.getMessage();return;}
         log("EDIT_INTENT kind="+e.kind+" team="+e.team+" id="+shortId(e.id));
         if(canEdit()){applyLocal(e);return;}
         if(!connected||!ready||frozen){notice="Read only: reconnect to transfer control";log("EDIT_BLOCKED");return;}
@@ -208,6 +209,7 @@ public final class Session {
     private void applyLocal(Edit e){
         try{
             if(!canEdit())return;
+            state.validateAction(e);
             if(!state.apply(e))return;
             if(host)state.revision++;
             log("EDIT_APPLIED kind="+e.kind+" team="+e.team+" id="+shortId(e.id));
@@ -224,6 +226,9 @@ public final class Session {
         if(connected && t-lastRx>=LINK_TIMEOUT_MS){
             log("HEARTBEAT_TIMEOUT silentMs="+(t-lastRx));
             disconnected();notice="Connection timed out; reconnect to resync";persist.run();return true;
+        }
+        if(host&&state!=null&&state.running&&state.atPeriodEnd()&&!quarantined&&!recoveryHold){
+            setClock(false);notice="Period ended";log("PERIOD_ENDED");
         }
         // The guest probes every 3s; the host also probes every 12s for RTT.
         // Replies keep both sides live without two simultaneous ping loops.
@@ -280,7 +285,7 @@ public final class Session {
             Boolean.toString(clockIntent));
     }
     private void setClock(boolean running){
-        if(state.running==running)return;
+        if(state.running==running||running&&state.atPeriodEnd())return;
         long wallNow=Math.max(0,Math.min(253402300799999L,wall.getAsLong()));
         long pausedMs=running&&state.pauseWallMs>0?Math.max(0,Math.min(31536000000L,wallNow-state.pauseWallMs)):-1;
         state.pauseWallMs=running?0:wallNow;
@@ -344,7 +349,7 @@ public final class Session {
         if(type.equals("HELLO")){
             ready=false;
             if(recoveryHold){emit("ERROR","Recovered snapshot requires manual review.");return;}
-            if(f.length!=9||!"11".equals(f[5])){
+            if(f.length!=9||!"12".equals(f[5])){
                 ready=false;notice="Protocol version mismatch; update both phones";
                 emit("ERROR",notice);log("VERSION_MISMATCH");return;
             }
@@ -405,6 +410,7 @@ public final class Session {
             if(f.length!=5||!(f[4].equals("true")||f[4].equals("false")))throw new IllegalArgumentException("Clock request");
             long rev=Long.parseLong(f[3]);boolean desired=Boolean.parseBoolean(f[4]);
             boolean accepted=state.owner.equals("C")&&epoch==state.epoch&&rev==state.revision&&!frozen&&!quarantined&&!recoveryHold;
+            if(accepted&&desired&&state.atPeriodEnd())accepted=false;
             if(accepted)setClock(desired);
             log(accepted?"CLOCK_REQUEST_ACCEPTED":"CLOCK_REQUEST_REJECTED");
             emit("CLOCK_REPLY",state.session,Long.toString(rev),Boolean.toString(accepted));return;
@@ -432,6 +438,7 @@ public final class Session {
         if(type.equals("EDIT")){
             if(f.length!=4||!state.owner.equals("C")||epoch!=state.epoch){sendState();return;}
             Edit e=Edit.decode(f[3]);verifyExisting(state,e);
+            if(!state.contains(e.id))try{state.validateAction(e);}catch(IllegalArgumentException ex){sendState();return;}
             boolean added=state.apply(e);if(added)state.revision++;
             notice="Guest incident confirmed";persist.run();
             if(added)sendEditDelta(e);else sendState();return;
