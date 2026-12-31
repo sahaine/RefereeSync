@@ -167,6 +167,7 @@ public class PairTest extends Instrumentation {
    ViewGroup homeColumn=(ViewGroup)scoreLine.getParent(),scoreColumn=(ViewGroup)homeColumn.getParent();
    ViewGroup timeColumn=(ViewGroup)clockLine.getParent(),board=(ViewGroup)scoreColumn.getParent();
    TextView homeLabel=(TextView)homeColumn.getChildAt(0);
+   if(!"0".contentEquals(((TextView)scoreLine).getText()))throw new Exception("Zero score must not be padded");
    if(!"HOME".contentEquals(homeLabel.getText())||scoreColumn.getChildCount()!=3)
      throw new Exception("Score labels not aligned with digits");
    if(timeColumn.getParent()!=board||board.indexOfChild(scoreColumn)>=board.indexOfChild(timeColumn))

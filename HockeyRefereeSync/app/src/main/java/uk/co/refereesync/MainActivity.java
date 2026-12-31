@@ -680,7 +680,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 4.8",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 4.9",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -724,7 +724,7 @@ public final class MainActivity extends Activity {
                 LinearLayout side=new LinearLayout(this);side.setOrientation(LinearLayout.VERTICAL);
                 TextView title=label(team.equals("A")?"HOME":"AWAY",12,muted,true);
                 title.setGravity(Gravity.CENTER);side.addView(title,-1,-2);
-                TextView digits=label(String.format(Locale.UK,"%02d",m.score(team)),38,navy,true);
+                TextView digits=label(String.format(Locale.UK,"%d",m.score(team)),38,navy,true);
                 digits.setGravity(Gravity.CENTER);digits.setSingleLine(true);
                 digits.setAutoSizeTextTypeUniformWithConfiguration(20,38,1,android.util.TypedValue.COMPLEX_UNIT_SP);
                 side.addView(digits,-1,-2);if(team.equals("A"))scoreLine=digits;
