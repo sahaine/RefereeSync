@@ -273,7 +273,7 @@ public final class MainActivity extends Activity {
         scroll.addView(body);setContentView(scroll);
         body.addView(label("REFEREE SYNC LAB · 1.5 nearby linking",13,orange,true));body.addView(label("Hockey match",28,navy,true));
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
-        body.addView(label((view.connected?"● "+view.transport:"○ Offline")+" · "+view.notice,14,muted,false));
+        body.addView(label((view.connected?"● Linked":"○ Not linked") + (advanced?" · "+view.transport+" · "+view.notice:""),14,muted,false));
         MatchState m=view.state;
         if(m!=null){
             gap(10);body.addView(label("HOME                      AWAY",12,muted,true));

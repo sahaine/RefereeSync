@@ -80,7 +80,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
     }
     public void metrics(Consumer<String> result){
         engine.post(()->{
-            String m="RTT: "+(session==null||session.roundTripMs()<0?"not measured":session.roundTripMs()+" ms")+
+            String m="Transport: "+(active==null?"None":active.name())+"\nRTT: "+(session==null||session.roundTripMs()<0?"not measured":session.roundTripMs()+" ms")+
                 "\nOutgoing queue: "+(active==null?0:active.queueDepth())+
                 "\nQueue high-water: "+(active==null?0:active.queueHighWater())+
                 "\nMaximum queued age: "+(active==null?0:active.queueMaxAgeMs())+" ms";
