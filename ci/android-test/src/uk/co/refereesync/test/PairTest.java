@@ -171,6 +171,35 @@ public class PairTest extends Instrumentation {
     waitFor("QR peer confirmation",()->confirmed());
     result.putString("result","PASS qrhost "+score("A")+":"+score("B"));finish(Activity.RESULT_OK,result);return;
    }
+   if("qrcal".equals(role)){
+    waitMs=90000;
+    // Calibration uses a fixed, public dummy QR. Copy only this synthetic
+    // camera frame for inspection; never run this role with real pairing data.
+    Thread watcher=new Thread(()->{
+     java.io.File src=new java.io.File(getTargetContext().getCacheDir(),"pairing-qr.jpg");
+     java.io.File dst=new java.io.File(getTargetContext().getExternalFilesDir(null),"qr-calibration.jpg");
+     long until=SystemClock.elapsedRealtime()+70000;
+     while(SystemClock.elapsedRealtime()<until){
+      try{
+       if(src.length()>1024){
+        byte[] bytes=java.nio.file.Files.readAllBytes(src.toPath());
+        if(bytes.length>2&&(bytes[bytes.length-2]&255)==255&&(bytes[bytes.length-1]&255)==217){
+         java.nio.file.Files.write(dst.toPath(),bytes);return;
+        }
+       }
+      }catch(Exception ignored){}
+      try{Thread.sleep(20);}catch(InterruptedException e){return;}
+     }
+    });watcher.start();
+    scanCamera();
+    waitFor("QR calibration outcome",()->{
+     Class<?> log=Class.forName("uk.co.refereesync.DiagLog",true,getTargetContext().getClassLoader());
+     String s=(String)log.getMethod("snapshot").invoke(null);
+     return s.contains("QR decoded and validated")||s.contains("QR decode failed");
+    });
+    watcher.join(5000);
+    result.putString("result","CALIBRATION complete");finish(Activity.RESULT_OK,result);return;
+   }
    if(qrGuest){
     waitMs=90000;scanCamera();waitFor("QR scanned and paired",()->ready());
     waitFor("QR host goal",()->score("A")==1);

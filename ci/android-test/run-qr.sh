@@ -56,11 +56,19 @@ done
 mkdir -p "$TMP/classes"
 CP="HockeyRefereeSync/build/protocol-test:HockeyRefereeSync/libs/zxing-core-3.5.3.jar"
 java -m jdk.compiler/com.sun.tools.javac.Main -cp "$CP" -d "$TMP/classes" ci/android-test/MakeQr.java
-PAIR_IP="$ip" PAIR_CODE="$code" java -Djava.awt.headless=true -cp "$TMP/classes:$CP" MakeQr "$TMP/pair.png"
-unset code
+image_code="$code"
+if [[ "${QR_CALIBRATION:-0}" == 1 ]]; then image_code=$(printf '0%.0s' $(seq 1 64)); fi
+PAIR_IP="$ip" PAIR_CODE="$image_code" java -Djava.awt.headless=true -cp "$TMP/classes:$CP" MakeQr "$TMP/pair.png"
+unset code image_code
 "$EMU" -avd QrB -port 5560 -accel on -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader -memory 2048 -camera-back "imagefile:$TMP/pair.png" > "$TMP/b.log" 2>&1 & pb=$!
 boot emulator-5560
 # The guest opens the actual camera intent, captures and confirms the photo.
+if [[ "${QR_CALIBRATION:-0}" == 1 ]]; then
+ timeout 180 "$ADB" -s emulator-5560 shell am instrument -w -r -e role qrcal uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/cal" 2>&1 || true
+ grep -E 'INSTRUMENTATION_(RESULT|CODE):|cameraStage=| QR ' "$TMP/cal" | tr -d '\r' || true
+ "$ADB" -s emulator-5560 pull /sdcard/Android/data/uk.co.refereesync.prototype/files/qr-calibration.jpg ci/android-test/out/qr-calibration.jpg || true
+ exit 0
+fi
 rc=0
 timeout 180 "$ADB" -s emulator-5560 shell am instrument -w -r -e role qrguest uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/guest" 2>&1 || rc=$?
 grep -E 'INSTRUMENTATION_(RESULT|CODE):|cameraStage=| QR ' "$TMP/guest" | tr -d '\r' || true
