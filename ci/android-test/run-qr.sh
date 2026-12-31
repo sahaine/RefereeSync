@@ -21,6 +21,11 @@ boot(){
   if [[ $("$ADB" -s "$dev" shell getprop sys.boot_completed | tr -d '\r') == 1 ]] &&
     "$ADB" -s "$dev" shell pm path android 2>/dev/null | grep -q '^package:'; then
     "$ADB" -s "$dev" shell input keyevent 82
+    "$ADB" -s "$dev" shell svc wifi enable
+    for w in $(seq 1 60); do
+     if "$ADB" -s "$dev" shell ip -4 addr show wlan0 | grep -q 'inet '; then break; fi
+     sleep 2
+    done
     "$ADB" -s "$dev" install -r HockeyRefereeSync/build/RefereeSyncLab-debug.apk
     "$ADB" -s "$dev" install -r ci/android-test/out/test.apk
     return 0
@@ -31,8 +36,13 @@ boot(){
 }
 "$EMU" -avd QrA -port 5558 -accel on -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader -memory 2048 > "$TMP/a.log" 2>&1 & pa=$!
 boot emulator-5558
-ip=$("$ADB" -s emulator-5558 shell ip -4 addr show wlan0 | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | tr -d '\r' | head -1)
-[[ "$ip" =~ ^[0-9.]+$ ]] || { echo "Host Wi-Fi address unavailable"; exit 1; }
+ip=""
+for i in $(seq 1 60); do
+ ip=$("$ADB" -s emulator-5558 shell ip -4 addr show wlan0 | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | tr -d '\r' | head -1)
+ [[ "$ip" =~ ^[0-9.]+$ ]] && break
+ sleep 2
+done
+[[ "$ip" =~ ^[0-9.]+$ ]] || { echo "Host Wi-Fi address unavailable after waiting"; exit 1; }
 "$ADB" -s emulator-5558 shell am instrument -w -r -e role qrhost uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/host" 2>&1 & host=$!
 code=""
 for i in $(seq 1 120); do
