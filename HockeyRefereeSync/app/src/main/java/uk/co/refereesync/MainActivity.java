@@ -489,10 +489,38 @@ public final class MainActivity extends Activity {
         if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;
     }
     private void gap(int h){body.addView(new View(this),-1,dp(h));}
+    private boolean requireDoubleTap(){
+        return getSharedPreferences("ui",MODE_PRIVATE).getBoolean("requireDoubleTap",true);
+    }
+    private void armDoubleTap(View target){
+        DoubleTapGate gate=new DoubleTapGate();
+        float slop=dp(48),move=dp(16);
+        final float[] down=new float[2];
+        target.setOnTouchListener((v,event)->{
+            if(!v.isEnabled())return false;
+            switch(event.getActionMasked()){
+                case MotionEvent.ACTION_DOWN:
+                    down[0]=event.getX();down[1]=event.getY();v.setPressed(true);return true;
+                case MotionEvent.ACTION_UP:
+                    v.setPressed(false);
+                    float dx=event.getX()-down[0],dy=event.getY()-down[1];
+                    if(dx*dx+dy*dy>move*move){gate.cancel();return true;}
+                    if(gate.tap(event.getEventTime(),event.getX(),event.getY(),slop))v.performClick();
+                    else {
+                        v.setAlpha(0.65f);v.animate().alpha(1f).setDuration(DoubleTapGate.WINDOW_MS).start();
+                    }
+                    return true;
+                case MotionEvent.ACTION_CANCEL:v.setPressed(false);gate.cancel();return true;
+                default:return true;
+            }
+        });
+    }
     private Button makeButton(String title,Runnable action,boolean enabled){
         Button b=new Button(this);b.setAllCaps(false);b.setText(title);b.setTextSize(15);
         b.setTextColor(enabled?Color.WHITE:muted);b.setBackground(bg(enabled?navy:0xffdce3e7,10));b.setEnabled(enabled);
-        b.setOnClickListener(v->action.run());return b;
+        b.setOnClickListener(v->action.run());
+        if(enabled&&view!=null&&view.state!=null&&requireDoubleTap())armDoubleTap(b);
+        return b;
     }
     private void button(String title,Runnable action,boolean enabled){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(5);
@@ -554,11 +582,12 @@ public final class MainActivity extends Activity {
             CardShapeButton shape=new CardShapeButton(this,kind,team,()->{
                 if(cardPicker!=null)cardPicker.dismiss();quickIncident(kind,team);
             },true,true);
+            if(requireDoubleTap())armDoubleTap(shape);
             row.addView(shape,new LinearLayout.LayoutParams(0,-1,1));
         }
         box.addView(row,-1,dp(74));
         Button close=makeButton("×",()->{if(cardPicker!=null)cardPicker.dismiss();},true);
-        close.setContentDescription("Close add card");close.setBackground(bg(0xff1976d2,28));
+        close.setOnTouchListener(null);close.setContentDescription("Close add card");close.setBackground(bg(0xff1976d2,28));
         close.setTextSize(25);
         LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(48),dp(48));cp.topMargin=dp(8);
         box.addView(close,cp);
@@ -893,6 +922,7 @@ public final class MainActivity extends Activity {
         sw.setOnCheckedChangeListener((v,checked)->{
             getSharedPreferences("ui",MODE_PRIVATE).edit().putBoolean(key,checked).apply();render();
         });
+        if(view!=null&&view.state!=null&&requireDoubleTap())armDoubleTap(sw);
         body.addView(sw,-1,dp(48));
     }
     private void showActionBanner(){
@@ -1077,7 +1107,10 @@ public final class MainActivity extends Activity {
             };
             // Keep the slot stable, but never offer Resume during an interval.
             if(m.canAdvance())controlIcons[1].setVisibility(View.INVISIBLE);
-            for(MatchControlButton icon:controlIcons)controls.addView(icon,new LinearLayout.LayoutParams(0,-1,1));
+            for(MatchControlButton icon:controlIcons){
+                if(requireDoubleTap())armDoubleTap(icon);
+                controls.addView(icon,new LinearLayout.LayoutParams(0,-1,1));
+            }
             top.addView(controls,-1,dp(48));
             if(m.canConfigure())button("Match format · "+m.format()[0]+"x"+m.format()[1],this::configureFormat,!view.frozen&&(view.editable||view.connected&&view.ready));
             if(m.canAdvance())button("Next period",()->run(s->s.session.edit("PERIOD","A",Integer.toString(m.period()+1)),false),
@@ -1115,6 +1148,7 @@ public final class MainActivity extends Activity {
         gap(12);button(optionsOpen?"Hide options":"Options",()->{optionsOpen=!optionsOpen;render();},true);
         button("Archived matches",this::archivedMatches,true);
         if(optionsOpen){
+            optionSwitch("Require double tap","requireDoubleTap",true);
             optionSwitch("Show Subs","showSubs",false);
             optionSwitch("Show Short Corners","showShortCorners",true);
             optionSwitch("Action notifications","actionNotifications",false);

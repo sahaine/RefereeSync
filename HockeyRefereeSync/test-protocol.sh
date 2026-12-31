@@ -93,3 +93,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/p
 java -cp build/protocol-test AdjustTimeTest
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/WearOutbox.java" tests/WearOutboxTest.java
 java -cp build/protocol-test uk.co.refereesync.WearOutboxTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test "$SRC/DoubleTapGate.java" tests/DoubleTapGateTest.java
+java -cp build/protocol-test DoubleTapGateTest

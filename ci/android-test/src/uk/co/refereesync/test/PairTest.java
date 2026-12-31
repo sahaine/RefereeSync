@@ -159,8 +159,27 @@ public class PairTest extends Instrumentation {
   }catch(Exception e){error.set(e.toString());}});
   if(error.get()!=null)throw new Exception(error.get());
  }
+ void checkDoubleTap()throws Exception{
+  AtomicReference<String> error=new AtomicReference<>();
+  runOnMainSync(()->{try{
+   if(!activity.getSharedPreferences("ui",Context.MODE_PRIVATE).getBoolean("requireDoubleTap",true))
+     throw new Exception("Double tap default disabled");
+   AtomicInteger count=new AtomicInteger();
+   Button b=(Button)call(activity,"makeButton",new Class[]{String.class,Runnable.class,boolean.class},
+       "Probe",(Runnable)()->count.incrementAndGet(),true);
+   b.layout(0,0,100,60);long t=SystemClock.uptimeMillis();
+   for(int i=0;i<2;i++){
+    long at=t+i*100;
+    for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+     MotionEvent e=MotionEvent.obtain(at,at,action,40,25,0);b.dispatchTouchEvent(e);e.recycle();
+    }
+    if(count.get()!=i)throw new Exception("Double tap did not gate activation");
+   }
+  }catch(Exception e){error.set(e.toString());}});
+  if(error.get()!=null)throw new Exception(error.get());
+ }
  void pairedLayoutAndStableClock()throws Exception{
-  checkSafeArea(false);
+  checkSafeArea(false);checkDoubleTap();
   AtomicReference<Object> clockRef=new AtomicReference<>();
   runOnMainSync(()->{try{
    View root=activity.getWindow().getDecorView();
