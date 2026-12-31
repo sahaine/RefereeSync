@@ -17,6 +17,25 @@ public final class IncidentDetails {
         if(a.equals(b))throw new IllegalArgumentException("Enter different off/on player numbers");
         return "s:"+a+":"+b;
     }
+    public static String annotation(String eventId,String number,long duration){
+        try{
+            String canonical=java.util.UUID.fromString(eventId).toString();
+            if(!canonical.equals(eventId))throw new IllegalArgumentException("Invalid event ID");
+            String p=player(number);player(p,duration);
+            return "a:"+canonical+":"+p+":"+duration;
+        }catch(RuntimeException e){throw new IllegalArgumentException("Invalid scorer details",e);}
+    }
+    public static String annotationId(String target){
+        String[] f=target.split(":",-1);
+        if(f.length!=4||!f[0].equals("a"))throw new IllegalArgumentException("Invalid annotation");
+        String canonical=annotation(f[1],f[2],Long.parseLong(f[3]));
+        if(!canonical.equals(target))throw new IllegalArgumentException("Invalid annotation");
+        return f[1];
+    }
+    public static String annotatedPlayer(String target){
+        annotationId(target);String[] f=target.split(":",-1);
+        return player(f[2],Long.parseLong(f[3]));
+    }
     public static void validate(String kind,String target){
         if(target.isEmpty())return; // Quick-entry incidents have no player details.
         String[] f=target.split(":",-1);

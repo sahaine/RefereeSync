@@ -24,6 +24,15 @@ public final class MainActivity extends Activity {
     private MatchService.ViewState view;
     private LinearLayout body;
     private TextView clock,periodClock,penaltyClock;
+    private final LinkedHashMap<String,String[]> pendingPrompts=new LinkedHashMap<>();
+    private AlertDialog scorerDialog;
+    private EditText scorerNumber;
+    private String[] scorerActive;
+    private boolean uiStarted=false;
+    private final Set<String> pendingCards=new HashSet<>(),submittedCards=new HashSet<>();
+    private void savePendingCards(){
+        getSharedPreferences("ui",MODE_PRIVATE).edit().putStringSet("pendingCards",new HashSet<>(pendingCards)).apply();
+    }
     private ScrollView scroll;
     private boolean wantWifiDetails=false,testsRunning=false,advanced=false;
     private Runnable afterPermission,nearbyAction;
@@ -36,7 +45,7 @@ public final class MainActivity extends Activity {
     private static final int PERMISSION=10,ENABLE=11,NOTIFICATIONS=12;
     private final int navy=0xff14232f,orange=0xfff47a20,muted=0xff506474;
     private final Consumer<MatchService.ViewState> observer=v->{
-        view=v;render();
+        view=v;render();showPendingScorer();
         if(v.confirmation.isEmpty()){
             shownConfirmation="";
             if(pairingDialog!=null){pairingDialog.dismiss();pairingDialog=null;}
@@ -69,13 +78,20 @@ public final class MainActivity extends Activity {
         ui.postDelayed(this,250);
     }};
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        super.onCreate(b);
+        pendingCards.addAll(getSharedPreferences("ui",MODE_PRIVATE).getStringSet("pendingCards",Collections.emptySet()));
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         render();
     }
     @Override protected void onStart(){
-        super.onStart();bindService(new Intent(this,MatchService.class),binding,BIND_AUTO_CREATE);ui.post(tick);
+        super.onStart();uiStarted=true;bindService(new Intent(this,MatchService.class),binding,BIND_AUTO_CREATE);ui.post(tick);
     }
     @Override protected void onStop(){
+        uiStarted=false;
+        if(scorerDialog!=null){
+            if(scorerActive!=null&&!scorerActive[1].equals("GOAL"))pendingPrompts.put(scorerActive[0],scorerActive);
+            scorerDialog.dismiss();
+        }
         if(service!=null)service.observe(null);
         if(pairingDialog!=null){pairingDialog.dismiss();pairingDialog=null;}shownConfirmation="";
         if(fieldDialog!=null){fieldDialog.dismiss();fieldDialog=null;}if(fieldPoll!=null)ui.removeCallbacks(fieldPoll);
@@ -408,6 +424,86 @@ public final class MainActivity extends Activity {
             catch(RuntimeException e){minutes.setError("Use 1–20 periods, 1–180 minutes, max 24 hours");}
         }));d.show();
     }
+    /** Commit the score/card first; the scorer prompt never delays the match. */
+    private void quickIncident(String kind,String team){
+        String id=UUID.randomUUID().toString();
+        pendingPrompts.put(id,new String[]{id,kind,team});
+        if(!kind.equals("GOAL")){pendingCards.add(id);savePendingCards();}
+        run(s->s.session.editWithId(kind,team,"",id),false);
+        // A rejected or interrupted lock request must not leave a stale goal prompt.
+        if(kind.equals("GOAL"))ui.postDelayed(()->pendingPrompts.remove(id),20000);
+    }
+    private void showPendingScorer(){
+        if(!uiStarted||view==null||view.state==null||scorerDialog!=null||isFinishing())return;
+        Map<String,Edit> incidents=view.state.incidents();
+        boolean changed=false;
+        for(Iterator<String> it=pendingCards.iterator();it.hasNext();){
+            String id=it.next();Edit e=incidents.get(id);
+            if(view.state.contains(id)&&(e==null||!e.target.isEmpty())){
+                it.remove();submittedCards.remove(id);pendingPrompts.remove(id);changed=true;
+            }else if(e!=null&&!submittedCards.contains(id)){
+                pendingPrompts.putIfAbsent(id,new String[]{id,e.kind,e.team});
+            }
+        }
+        if(changed)savePendingCards();
+        for(Iterator<Map.Entry<String,String[]>> it=pendingPrompts.entrySet().iterator();it.hasNext();){
+            Map.Entry<String,String[]> entry=it.next();Edit e=incidents.get(entry.getKey());
+            if(e==null)continue;
+            String[] data=entry.getValue();it.remove();
+            if(!e.target.isEmpty())continue;
+            openScorer(data);return;
+        }
+    }
+    private void markCardSubmitted(String id){
+        submittedCards.add(id);
+        // If the edit could not be confirmed, ask again rather than silently
+        // abandoning the required card details.
+        ui.postDelayed(()->{submittedCards.remove(id);showPendingScorer();},20000);
+    }
+    private void openScorer(String[] data){
+        String id=data[0],kind=data[1],team=data[2];boolean card=!kind.equals("GOAL");
+        LinearLayout box=form();
+        EditText player=number("Player number (0–999)");scorerNumber=player;player.setTag("scorer-number");
+        box.setFocusableInTouchMode(true);box.addView(player);
+        EditText duration=number("Penalty seconds (0 = no timer)");
+        if(card){
+            duration.setText(kind.equals("GREEN")?"120":kind.equals("YELLOW")?"300":"0");
+            box.addView(duration);
+        }
+        AlertDialog d=new AlertDialog.Builder(this)
+            .setTitle((card?kind+" card":"Goal scorer")+" · "+(team.equals("A")?"Home":"Away"))
+            .setMessage(card?"Enter the player to complete the card record.":"Optional player number. Closes after 5 seconds.")
+            .setView(box).setCancelable(!card)
+            .setPositiveButton("Save",null)
+            .setNegativeButton(card?"Undo card":"Skip",null).create();
+        scorerDialog=d;scorerActive=data;
+        Runnable save=()->{
+            try{
+                long ms=card?Math.multiplyExact(Long.parseLong(duration.getText().toString()),1000L):0;
+                String target=IncidentDetails.annotation(id,player.getText().toString(),ms);
+                if(card)markCardSubmitted(id);
+                run(s->s.session.edit("ANNOTATE",team,target),false);d.dismiss();
+            }catch(RuntimeException ex){player.setError("Enter a valid player number and duration");}
+        };
+        Runnable expiry=()->{
+            if(!d.isShowing())return;
+            if(!player.getText().toString().isEmpty())save.run();
+            if(d.isShowing())d.dismiss();
+        };
+        d.setOnShowListener(x->{
+            d.getButton(-1).setOnClickListener(v->save.run());
+            d.getButton(-2).setOnClickListener(v->{
+                if(card){markCardSubmitted(id);run(s->s.session.edit("REMOVE",team,id),false);}
+                d.dismiss();
+            });
+            if(!card)ui.postDelayed(expiry,5000);
+        });
+        d.setOnDismissListener(x->{
+            ui.removeCallbacks(expiry);scorerDialog=null;scorerActive=null;scorerNumber=null;
+            if(uiStarted)ui.post(this::showPendingScorer);
+        });
+        d.show();
+    }
     private void playerIncident(){
         LinearLayout box=form();
         Spinner kind=choices(new String[]{"GOAL","GREEN","YELLOW","RED","SUB"});
@@ -458,7 +554,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 2.4",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 2.5",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -495,7 +591,7 @@ public final class MainActivity extends Activity {
             boolean enabled=view.review.isEmpty()&&(view.editable||(view.connected&&view.ready&&!view.frozen));
             for(String kind:new String[]{"GOAL","GREEN","YELLOW","RED"}){
                 for(String team:new String[]{"A","B"})
-                    button(kind+" · "+(team.equals("A")?"Home":"Away"),()->run(s->s.session.edit(kind,team,""),false),enabled);
+                    button(kind+" · "+(team.equals("A")?"Home":"Away"),()->quickIncident(kind,team),enabled);
             }
             button("Player incident / substitution",this::playerIncident,enabled);
             penaltyClock=label(penaltyText(m),14,muted,false);body.addView(penaltyClock);

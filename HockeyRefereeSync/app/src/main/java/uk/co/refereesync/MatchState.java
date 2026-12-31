@@ -53,12 +53,13 @@ public final class MatchState {
         public Edit(String id,String kind,String team,String target,long at) {
             if(id==null || id.length()>80 || id.isEmpty() || at<0 || at>86400000L)
                 throw new IllegalArgumentException("Invalid edit");
-            if(!Arrays.asList("GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD").contains(kind))
+            if(!Arrays.asList("GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD","ANNOTATE").contains(kind))
                 throw new IllegalArgumentException("Invalid incident");
             if(!"A".equals(team) && !"B".equals(team)) throw new IllegalArgumentException("Invalid team");
             if(target==null || target.length()>80 || ("REMOVE".equals(kind)&&target.isEmpty()))
                 throw new IllegalArgumentException("Invalid target");
-            if(!kind.equals("REMOVE")&&!kind.equals("FORMAT")&&!kind.equals("PERIOD"))IncidentDetails.validate(kind,target);
+            if(kind.equals("ANNOTATE"))IncidentDetails.annotationId(target);
+            else if(!kind.equals("REMOVE")&&!kind.equals("FORMAT")&&!kind.equals("PERIOD"))IncidentDetails.validate(kind,target);
             this.id=id;this.kind=kind;this.team=team;this.target=target;this.at=at;
         }
         public String encode(){return Wire.pack(id,kind,team,target,Long.toString(at));}
@@ -104,6 +105,7 @@ public final class MatchState {
     }
     /** Validate user actions against the current live state, not while restoring history. */
     public void validateAction(Edit e){
+        if(e.kind.equals("ANNOTATE"))validateAnnotation(e);
         if(e.kind.equals("FORMAT")){validateFormat(e.target);if(!canConfigure())throw new IllegalArgumentException("Set format before starting the clock");}
         if(e.kind.equals("PERIOD")&&(!canAdvance()||!e.target.equals(Integer.toString(period()+1))))
             throw new IllegalArgumentException("Finish the current period first");
@@ -121,16 +123,27 @@ public final class MatchState {
             return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(d.digest());
         }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
     }
+    private void validateAnnotation(Edit e){
+        Edit original=incidents().get(IncidentDetails.annotationId(e.target));
+        if(original==null||!original.team.equals(e.team)||
+           !Arrays.asList("GOAL","GREEN","YELLOW","RED").contains(original.kind))
+            throw new IllegalArgumentException("Incident no longer available");
+        IncidentDetails.validate(original.kind,IncidentDetails.annotatedPlayer(e.target));
+    }
     public boolean contains(String id){for(Edit e:log)if(e.id.equals(id))return true;return false;}
     public LinkedHashMap<String,Edit> incidents(){
         LinkedHashMap<String,Edit> result=new LinkedHashMap<>();
         for(Edit e:log) if(e.kind.equals("REMOVE"))result.remove(e.target);
-        else if(!e.kind.equals("FORMAT")&&!e.kind.equals("PERIOD"))result.put(e.id,e);
+        else if(e.kind.equals("ANNOTATE")){
+            String id=IncidentDetails.annotationId(e.target);Edit old=result.get(id);
+            if(old!=null)result.put(id,new Edit(id,old.kind,old.team,IncidentDetails.annotatedPlayer(e.target),old.at));
+        }else if(!e.kind.equals("FORMAT")&&!e.kind.equals("PERIOD"))result.put(e.id,e);
         return result;
     }
     public boolean apply(Edit e){
         if(contains(e.id))return false;
         if(log.size()>=MAX_EDITS)throw new IllegalStateException("Match log is full");
+        if(e.kind.equals("ANNOTATE"))validateAnnotation(e);
         if(e.kind.equals("FORMAT")){validateFormat(e.target);if(e.at!=0)throw new IllegalArgumentException("Invalid format time");}
         if(e.kind.equals("PERIOD")&&(!e.target.matches("[2-9]|1[0-9]|20")||
             Integer.parseInt(e.target)!=period()+1||period()>=format()[0]||e.at<periodEnd()))

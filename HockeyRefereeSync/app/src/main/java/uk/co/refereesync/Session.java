@@ -150,7 +150,7 @@ public final class Session {
         peerConfirmedRevision=peerConfirmedEpoch=-1;
         lastRx=lastPing=lastClockSync=now.getAsLong();rttMs=-1;log("LINK_OPEN");
         notice="Connecting match state";
-        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"14",
+        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"15",
             state==null?"0":Long.toString(state.revision),state==null?"0":Integer.toString(state.log.size()),
             state==null?"":state.prefixProof(state.log.size()));
         persist.run();
@@ -165,10 +165,16 @@ public final class Session {
         log("LINK_CLOSED");persist.run();
     }
     public void edit(String kind,String team,String target){
+        editWithId(kind,team,target,UUID.randomUUID().toString());
+    }
+    /** Caller-generated ID lets the UI associate a later player annotation
+     * with a goal/card without delaying the original score or card. */
+    public void editWithId(String kind,String team,String target,String id){
+        if(!UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException("Invalid event ID");
         if(state==null){notice="Join or start a match first";return;}
         if(clockIntent!=null){notice="Clock handover is pending";return;}
         if(reviewIntent!=null){notice="Review the previous unrecorded tap first";return;}
-        Edit e=new Edit(UUID.randomUUID().toString(),kind,team,target==null?"":target,state.elapsed());
+        Edit e=new Edit(id,kind,team,target==null?"":target,state.elapsed());
         try{state.validateAction(e);}catch(IllegalArgumentException ex){notice=ex.getMessage();return;}
         log("EDIT_INTENT kind="+e.kind+" team="+e.team+" id="+shortId(e.id));
         if(canEdit()){applyLocal(e);return;}
@@ -349,7 +355,7 @@ public final class Session {
         if(type.equals("HELLO")){
             ready=false;
             if(recoveryHold){emit("ERROR","Recovered snapshot requires manual review.");return;}
-            if(f.length!=9||!"14".equals(f[5])){
+            if(f.length!=9||!"15".equals(f[5])){
                 ready=false;notice="Protocol version mismatch; update both phones";
                 emit("ERROR",notice);log("VERSION_MISMATCH");return;
             }

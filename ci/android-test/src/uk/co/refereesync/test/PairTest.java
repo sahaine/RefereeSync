@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 public class PairTest extends Instrumentation {
  Bundle args; Object service; Class<?> sc; Activity activity; long waitMs=420000;
  final AtomicReference<Object> projection=new AtomicReference<>();
+ boolean testedGoalExpiry=false;
  public void onCreate(Bundle b){super.onCreate(b);args=b;start();}
  static Field field(Object o,String name)throws Exception{
   Field f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f;
@@ -96,6 +97,31 @@ public class PairTest extends Instrumentation {
    if(!clicked.get())Thread.sleep(300);
   }
   if(!clicked.get())throw new Exception("UI button unavailable: "+label);
+  if(label.startsWith("GOAL · ")||label.startsWith("GREEN · ")||label.startsWith("YELLOW · ")||label.startsWith("RED · "))
+   completePlayerPrompt(label.startsWith("GOAL"));
+ }
+ Object prompt()throws Exception{
+  AtomicReference<Object> ref=new AtomicReference<>();
+  runOnMainSync(()->{try{ref.set(get(activity,"scorerDialog"));}catch(Exception ignored){}});return ref.get();
+ }
+ void completePlayerPrompt(boolean goal)throws Exception{
+  Object d=null;
+  for(int i=0;i<60&&d==null;i++){d=prompt();if(d==null)Thread.sleep(250);}
+  if(d==null)throw new Exception("Player prompt did not appear");
+  if(goal&&!testedGoalExpiry){
+   testedGoalExpiry=true;Thread.sleep(5600);
+   if(prompt()!=null)throw new Exception("Goal prompt did not expire");return;
+  }
+  if(!goal){
+   Thread.sleep(5500);if(prompt()==null)throw new Exception("Required card prompt expired");
+  }
+  final android.app.AlertDialog dialog=(android.app.AlertDialog)d;
+  runOnMainSync(()->{
+   try{
+    if(goal)dialog.getButton(-2).performClick();
+    else {((EditText)get(activity,"scorerNumber")).setText("12");dialog.getButton(-1).performClick();}
+   }catch(Exception e){throw new RuntimeException(e);}
+  });
  }
  static AccessibilityNodeInfo cameraControl(AccessibilityNodeInfo n,boolean done){
   if(n==null)return null;

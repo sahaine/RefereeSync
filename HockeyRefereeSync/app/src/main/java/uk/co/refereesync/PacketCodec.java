@@ -15,7 +15,7 @@ public final class PacketCodec {
     private static final int MAGIC=0xd5, MAX=65535;
     private static final String[] TYPES={"","HELLO","STATE","WANT","OFFER","READY","REVOKE",
         "RELEASED","EDIT","CANCEL","ERROR","PING","PONG","SIM_BEGIN","SIM_RESUME","SIM_ACK","DELTA","RESYNC","GRANT","PATCH","TIME","ACK","CLOCK_SET","CLOCK_REPLY"};
-    private static final String[] KINDS={"GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD"};
+    private static final String[] KINDS={"GOAL","GREEN","YELLOW","RED","REMOVE","SUB","FORMAT","PERIOD","ANNOTATE"};
     private static final java.util.function.LongSupplier ZERO=()->0L;
     private static int index(String[] a,String s)throws IOException{
         for(int i=0;i<a.length;i++)if(a[i].equals(s))return i;
@@ -83,6 +83,7 @@ public final class PacketCodec {
             else if(e.kind.equals("SUB"))tag=3;
             else if(e.kind.equals("FORMAT"))tag=4;
             else if(e.kind.equals("PERIOD"))tag=5;
+            else if(e.kind.equals("ANNOTATE"))tag=6;
             else tag=2;
         }
         id(o,e.id);o.writeByte(kind|(e.team.equals("B")?16:0)|(tag<<5));num(o,e.at);
@@ -96,6 +97,9 @@ public final class PacketCodec {
                 MatchState.validateFormat(e.target);String[] fmt=e.target.split("x");
                 num(o,positive(fmt[0]));num(o,positive(fmt[1]));break;
             case 5:num(o,positive(e.target));break;
+            case 6:
+                IncidentDetails.annotationId(e.target);String[] a=e.target.split(":");
+                id(o,a[1]);num(o,positive(a[2]));num(o,positive(a[3]));break;
             default:throw new IOException("Target shape");
         }
     }
@@ -117,6 +121,8 @@ public final class PacketCodec {
                     if(!k.equals("FORMAT"))throw new IOException("Target kind");
                     target=num(i)+"x"+num(i);MatchState.validateFormat(target);break;
                 case 5:if(!k.equals("PERIOD"))throw new IOException("Target kind");target=Long.toString(num(i));break;
+                case 6:if(!k.equals("ANNOTATE"))throw new IOException("Target kind");
+                    target=IncidentDetails.annotation(id(i),Long.toString(num(i)),num(i));break;
                 default:throw new IOException("Target shape");
             }
             return new Edit(id,k,(flags&16)==0?"A":"B",target,at);
@@ -165,9 +171,9 @@ public final class PacketCodec {
                 case "HELLO":
                     if(f.length!=6&&f.length!=9)throw new IOException("HELLO");
                     id(o,f[1]);num(o,positive(f[2]));journal(o,f[3]);o.writeBoolean(Boolean.parseBoolean(f[4]));num(o,positive(f[5]));
-                    if("6".equals(f[5])||"7".equals(f[5])||"8".equals(f[5])||"9".equals(f[5])||"10".equals(f[5])||"11".equals(f[5])||"12".equals(f[5])||"13".equals(f[5])||"14".equals(f[5])){
+                    if("6".equals(f[5])||"7".equals(f[5])||"8".equals(f[5])||"9".equals(f[5])||"10".equals(f[5])||"11".equals(f[5])||"12".equals(f[5])||"13".equals(f[5])||"14".equals(f[5])||"15".equals(f[5])){
                         if(f.length!=9)throw new IOException("HELLO proof");
-                        num(o,positive(f[6]));num(o,positive(f[7]));if(f[5].equals("7")||f[5].equals("8")||f[5].equals("9")||f[5].equals("10")||f[5].equals("11")||f[5].equals("12")||f[5].equals("13")||f[5].equals("14"))proof(o,f[8]);else str(o,f[8],64);
+                        num(o,positive(f[6]));num(o,positive(f[7]));if(f[5].equals("7")||f[5].equals("8")||f[5].equals("9")||f[5].equals("10")||f[5].equals("11")||f[5].equals("12")||f[5].equals("13")||f[5].equals("14")||f[5].equals("15"))proof(o,f[8]);else str(o,f[8],64);
                     }else if(f.length!=6)throw new IOException("HELLO version");break;
                 case "CLOCK_SET":
                     if(f.length!=5||!(f[4].equals("true")||f[4].equals("false")))throw new IOException("Clock set");
@@ -222,9 +228,9 @@ public final class PacketCodec {
             switch(t){
                 case "HELLO":{
                     String sid=id(i),ep=Long.toString(num(i)),j=journal(i),rel=Boolean.toString(i.readBoolean()),v=Long.toString(num(i));
-                    if(v.equals("6")||v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")){
+                    if(v.equals("6")||v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")||v.equals("15")){
                         String rev=Long.toString(num(i)),count=Long.toString(num(i));
-                        f=Wire.pack(t,sid,ep,j,rel,v,rev,count,(v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14"))?proof(i):str(i,64));
+                        f=Wire.pack(t,sid,ep,j,rel,v,rev,count,(v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")||v.equals("11")||v.equals("12")||v.equals("13")||v.equals("14")||v.equals("15"))?proof(i):str(i,64));
                     }else f=Wire.pack(t,sid,ep,j,rel,v);break;
                 }
                 case "CLOCK_SET":{

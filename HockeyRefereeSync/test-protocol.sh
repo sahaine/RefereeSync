@@ -53,3 +53,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/p
 java -cp build/protocol-test uk.co.refereesync.FailoverStreamTest
 java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/ReconnectTimingTest.java
 java -cp build/protocol-test ReconnectTimingTest
+java -m jdk.compiler/com.sun.tools.javac.Main -cp build/protocol-test -d build/protocol-test tests/PlayerPromptTest.java
+java -cp build/protocol-test PlayerPromptTest

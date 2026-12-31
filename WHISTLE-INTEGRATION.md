@@ -134,3 +134,12 @@ Authenticated Wi-Fi endpoints are retained in memory for fast retry. Initial
 pairing still allows time for operator confirmation. Android discovery,
 radio availability and OS scheduling can exceed the target; this is not a
 five-second guarantee. Faster heartbeats increase idle traffic versus 2.2.
+
+## Player prompts (lab 2.5)
+
+Quick goal and card taps record the incident immediately. A goal scorer
+prompt closes after five seconds; a valid entered number is saved on expiry.
+Card prompts do not time out: enter the player and penalty duration, or
+explicitly undo the card. Unresolved cards are remembered on the initiating
+phone and prompted again if the screen is recreated. Player attribution is a
+separate audited, synchronised annotation, not a second goal or card.
