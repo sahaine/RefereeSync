@@ -204,20 +204,20 @@ public class PairTest extends Instrumentation {
       throw new Exception("Goal button should be solid blue");
    }
    String[] cards={"GREEN","YELLOW","RED"},shapes={"triangle","square","circle"};
+   ViewGroup cardRow=null;
    for(String team:new String[]{"Home","Away"}){
-    Button add=button(root,"Add card · "+team);
-    if(add==null||add.getCompoundDrawables()[1]==null)throw new Exception("Empty card indicator missing");
-    add.performClick();
-    android.app.AlertDialog picker=(android.app.AlertDialog)get(activity,"cardPicker");
-    if(picker==null||!picker.isShowing())throw new Exception("Card picker missing");
-    View sheet=picker.getWindow().getDecorView();
+    ViewGroup group=null;int previous=-1;
     for(int i=0;i<cards.length;i++){
-     Button card=button(sheet,cards[i]+" · "+team);
+     Button card=button(root,cards[i]+" · "+team);
      if(card==null||!("card-shape:"+shapes[i]).equals(card.getTag())||card.getText().length()!=0)
-       throw new Exception("Card shape missing: "+cards[i]);
+       throw new Exception("Inline card shape missing: "+cards[i]+" "+team);
+     if(group==null)group=(ViewGroup)card.getParent();
+     if(card.getParent()!=group||card.getLeft()<=previous)throw new Exception("Cards not in one ordered row");
+     previous=card.getLeft();
     }
-    if(button(sheet,"Close add card")==null)throw new Exception("Card picker close missing");
-    picker.dismiss();
+    ViewGroup row=(ViewGroup)group.getParent();
+    if(cardRow==null)cardRow=row;else if(cardRow!=row)throw new Exception("Teams not on same row");
+    if(row.getTop()<=((View)home.getParent()).getTop())throw new Exception("Cards must follow goals");
    }
    if(button(root,"Corner re-award · Home")!=null||button(root,"Corner re-award · Away")!=null)
     throw new Exception("Corner re-award option should be hidden");
@@ -244,7 +244,7 @@ public class PairTest extends Instrumentation {
    Button pause=button(root,"Pause timer");
    if(pause==null||pause.getParent()!=controls||controls.getParent()!=header||penaltyRow.getParent()!=header||
       header.indexOfChild(penaltyRow)>=header.indexOfChild(controls)||
-      button(root,"Add card · Home")==null||button(root,"Add card · Away")==null)
+      button(root,"GREEN · Home")==null||button(root,"RED · Away")==null)
      throw new Exception("Controls must follow pinned team penalty targets");
    View scoreLine=(View)get(activity,"scoreLine"),clockLine=(View)get(activity,"clock");
    if(scoreLine==null||clockLine==null)throw new Exception("Score or clock missing");
@@ -295,22 +295,12 @@ public class PairTest extends Instrumentation {
  }
  void click(String label)throws Exception{
   status("stage","click "+label);
-  AtomicBoolean clicked=new AtomicBoolean(false),opened=new AtomicBoolean(false);
+  AtomicBoolean clicked=new AtomicBoolean(false);
   boolean cardLabel=label.startsWith("GREEN · ")||label.startsWith("YELLOW · ")||label.startsWith("RED · ");
   for(int i=0;i<30&&!clicked.get();i++){
    runOnMainSync(()->{
     try{
      View root=activity.getWindow().getDecorView();
-     if(cardLabel){
-      android.app.AlertDialog picker=(android.app.AlertDialog)get(activity,"cardPicker");
-      if(picker!=null&&picker.isShowing())root=picker.getWindow().getDecorView();
-      else if(!opened.get()){
-       String team=label.substring(label.indexOf(" · ")+3);
-       Button add=button(root,"Add card · "+team);
-       if(add!=null&&add.performClick())opened.set(true);
-       return;
-      }
-     }
      Button b=button(root,label);if(b!=null&&b.isEnabled())clicked.set(b.performClick());
     }catch(Exception e){throw new RuntimeException(e);}
    });
