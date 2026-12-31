@@ -11,9 +11,8 @@ paired Android/Wear OS companion, not a standalone watch or iPhone app.
 - Home's next-ending penalty is on the left; Away's is on the right. Active
   penalties take priority over recently ended penalties. An ended penalty is
   retained for two minutes. Long-press for the full penalty list.
-- The phone opens a compact Add card picker for Home or Away. It shows a
-  green triangle, yellow square and red circle with accessible labels; the
-  close control cancels without recording a card.
+- The phone uses a green triangle, yellow square and red circle for each team,
+  in one compact row with accessible labels.
 - Tap the watch screen to add a goal or card. Choose the team, optional goal
   scorer, or card colour, required player number, optional reason and
   (for green/yellow) duration. Red has no countdown.

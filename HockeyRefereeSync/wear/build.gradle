@@ -27,7 +27,7 @@ dependencies { implementation 'com.google.android.gms:play-services-wearable:20.
 tasks.register('copyRefSyncShared', Copy) {
     from('../app/src/main/java') {
         include 'uk/co/refereesync/WearFrame.java', 'uk/co/refereesync/WearCommand.java',
-                'uk/co/refereesync/IncidentDetails.java', 'uk/co/refereesync/PeriodAlert.java'
+                'uk/co/refereesync/IncidentDetails.java', 'uk/co/refereesync/PeriodAlert.java', 'uk/co/refereesync/WearOutbox.java'
     }
     into "${buildDir}/generated/refsync-shared"
 }
