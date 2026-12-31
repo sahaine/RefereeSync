@@ -253,8 +253,8 @@ public final class ScenarioSuite {
         check(p.h.s.state.score("B")==1,"retry after timeout");
     }
     private void offlineClock(){
-        Pair p=new Pair();p.start(true);p.h.sim.begin(15);p.drain();
-        p.h.s.toggleClock(); // start while offline
+        Pair p=new Pair();p.start(false);p.h.sim.begin(15);p.drain();
+        p.h.s.toggleClock(); // host holds the lock while offline
         for(int i=0;i<15;i++){p.tick(1000);p.drain();}
         p.converged(p.ids());check(p.c.s.state.running,"clock state not reconciled");
     }
@@ -343,9 +343,11 @@ public final class ScenarioSuite {
         Pair p=new Pair();p.start(reverse);
         if(reverse)p.h.s.edit("GOAL","B","");else p.c.s.edit("GOAL","B","");
         for(int i=0;i<cut;i++)if(!p.step())break;
+        boolean available=p.h.s.clockAvailable();
         p.h.s.toggleClock();p.invariant();p.drain();
         Set<String> required=p.ids();p.converged(required);
-        check(p.h.s.state.running&&p.c.s.state.running,"clock lost during handover");
+        check(p.h.s.state.running==available&&p.c.s.state.running==available,
+            "clock must change only when its lock can be acquired");
     }
     private void replayAfterReconnect(int count,boolean guest){
         Pair p=new Pair();p.start(guest);

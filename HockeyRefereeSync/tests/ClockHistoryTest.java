@@ -18,7 +18,9 @@ public final class ClockHistoryTest {
   String state=Wire.pack("STATE",h.state.encode());
   MatchState decoded=MatchState.decode(Wire.unpack(PacketCodec.decode(PacketCodec.encode(state)))[1],()->time[0]);
   check(decoded.clockEvents.size()==3&&decoded.clockEvents.get(2).revision==h.state.revision,"snapshot codec");
-  h.disconnected();c.disconnected();h.toggleClock();h.connected();c.connected();pump(h,c,hc,ch);
+  h.disconnected();c.disconnected();h.toggleClock();
+  check(h.state.running,"non-master cannot change offline clock");
+  h.connected();c.connected();pump(h,c,hc,ch);h.toggleClock();pump(h,c,hc,ch);
   check(c.state.clockEvents.size()==4&&!c.state.running,"reconnect full history");
   MatchState many=new MatchState(()->0L);
   for(int i=1;i<=MatchState.MAX_CLOCK_EVENTS+3;i++){many.revision=i;many.recordClock(i,0,(i&1)==1);}

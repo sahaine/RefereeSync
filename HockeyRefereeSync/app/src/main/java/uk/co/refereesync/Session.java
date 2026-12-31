@@ -36,9 +36,12 @@ public final class Session {
     private boolean revokeSent=false;
     private long pingSentAt=0,lastClockSync=0,rttMs=-1,clockSyncSerial=0;
     private long clockRequestRevision=-1,clockRequestDeadline=0;
+    // A clock action is an edit: acquire the same exclusive master lock first.
+    // Never replay this intent after a disconnect or process restart.
+    private Boolean clockIntent=null;
     public boolean clockAvailable(){
-        return state!=null&&!quarantined&&!recoveryHold&&clockRequestRevision<0&&
-            (host||(!frozen&&connected&&ready&&journal.isEmpty()&&pending==null&&!releasing));
+        return state!=null&&!frozen&&!quarantined&&!recoveryHold&&clockIntent==null&&pending==null&&
+            (canEdit()&&host || connected&&ready&&journal.isEmpty()&&!releasing);
     }
     public long roundTripMs(){return rttMs;}
     public long clockSyncSerial(){return clockSyncSerial;}
@@ -143,14 +146,14 @@ public final class Session {
         peerConfirmedRevision=peerConfirmedEpoch=-1;
         lastRx=lastPing=lastClockSync=now.getAsLong();rttMs=-1;log("LINK_OPEN");
         notice="Connecting match state";
-        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"9",
+        if(!host)emit("HELLO",state==null?"":state.session,state==null?"0":Long.toString(state.epoch),journalEncode(),Boolean.toString(releasing),"10",
             state==null?"0":Long.toString(state.revision),state==null?"0":Integer.toString(state.log.size()),
             state==null?"":state.prefixProof(state.log.size()));
         persist.run();
     }
     public void disconnected(){
         connected=false;ready=false;offerEpoch=0;revokeSent=false;retainPending();
-        clockRequestRevision=-1;
+        clockRequestRevision=-1;clockIntent=null;
         peerConfirmedRevision=peerConfirmedEpoch=-1;
         // A pre-commit offer never grants editing. A release stays frozen until reconciled.
         if(host)frozen=quarantined;else frozen=releasing||quarantined;
@@ -159,6 +162,7 @@ public final class Session {
     }
     public void edit(String kind,String team,String target){
         if(state==null){notice="Join or start a match first";return;}
+        if(clockIntent!=null){notice="Clock handover is pending";return;}
         if(reviewIntent!=null){notice="Review the previous unrecorded tap first";return;}
         Edit e=new Edit(UUID.randomUUID().toString(),kind,team,target==null?"":target,state.elapsed());
         log("EDIT_INTENT kind="+e.kind+" team="+e.team+" id="+shortId(e.id));
@@ -230,8 +234,8 @@ public final class Session {
         if(host&&connected&&ready&&state!=null&&state.running&&t-lastClockSync>=15000){
             lastClockSync=t;emit("TIME",state.session,Long.toString(state.epoch),Long.toString(state.revision),Long.toString(state.elapsed()));
         }
-        if(clockRequestRevision>=0 && t>=clockRequestDeadline){
-            clockRequestRevision=-1;notice="Clock request not confirmed; check the clock before retrying";
+        if(clockIntent!=null && t>=clockRequestDeadline){
+            clockRequestRevision=-1;clockIntent=null;notice="Clock request not confirmed; check the clock before retrying";
             log("CLOCK_REQUEST_TIMEOUT");persist.run();
         }
         if(pending!=null && t>=pendingDeadline){
@@ -245,17 +249,31 @@ public final class Session {
         }
         return false;
     }
-    /** Clock authority remains on the host. Guests request an explicit desired
-     * state at a known revision, never an unrepeatable toggle or offline action. */
+    /** Clock changes require the same confirmed master lock as incidents.
+     * The host remains the authoritative clock timekeeper and lock arbiter. */
     public void toggleClock(){
         if(!clockAvailable()){notice="Connect and wait for sync before changing the clock";return;}
-        if(!host){
-            clockRequestRevision=state.revision;clockRequestDeadline=now.getAsLong()+8000;
-            notice="Clock change awaiting confirmation";log("CLOCK_REQUESTED");
-            emit("CLOCK_SET",state.session,Long.toString(state.epoch),Long.toString(state.revision),
-                Boolean.toString(!state.running));return;
+        boolean desired=!state.running;
+        if(canEdit()){
+            if(host)setClock(desired);
+            else {clockIntent=desired;sendClockIntent();}
+            return;
         }
-        setClock(!state.running);
+        clockIntent=desired;clockRequestDeadline=now.getAsLong()+REQUEST_TIMEOUT_MS;
+        notice="Acquiring master control for clock";log("CLOCK_LOCK_REQUESTED");
+        if(host){
+            if(!state.owner.equals("C")){clockIntent=null;return;}
+            if(!revokeSent){revokeSent=true;emit("REVOKE",state.session,Long.toString(state.epoch));}
+        }else emit("WANT",state.session,Long.toString(state.epoch),Long.toString(state.revision));
+    }
+    private void sendClockIntent(){
+        if(clockIntent==null||!canEdit())return;
+        if(host){boolean desired=clockIntent;clockIntent=null;setClock(desired);return;}
+        if(!connected||!ready)return;
+        clockRequestRevision=state.revision;clockRequestDeadline=now.getAsLong()+8000;
+        notice="Clock change awaiting confirmation";log("CLOCK_REQUESTED");
+        emit("CLOCK_SET",state.session,Long.toString(state.epoch),Long.toString(state.revision),
+            Boolean.toString(clockIntent));
     }
     private void setClock(boolean running){
         if(state.running==running)return;
@@ -310,7 +328,7 @@ public final class Session {
             if(host)receiveHost(type,f);else receiveClient(type,f);
             log("RX_DONE "+frameInfo(f));
         }catch(RuntimeException ex){
-            notice="Protocol error: "+ex.getMessage();ready=false;frozen=true;quarantined=true;retainPending();
+            notice="Protocol error: "+ex.getMessage();ready=false;frozen=true;quarantined=true;retainPending();clockIntent=null;clockRequestRevision=-1;
             log("PROTOCOL_ERROR cause="+ex.getClass().getSimpleName());persist.run();
         }
     }
@@ -318,7 +336,7 @@ public final class Session {
         if(type.equals("HELLO")){
             ready=false;
             if(recoveryHold){emit("ERROR","Recovered snapshot requires manual review.");return;}
-            if(f.length!=9||!"9".equals(f[5])){
+            if(f.length!=9||!"10".equals(f[5])){
                 ready=false;notice="Protocol version mismatch; update both phones";
                 emit("ERROR",notice);log("VERSION_MISMATCH");return;
             }
@@ -378,7 +396,7 @@ public final class Session {
         if(type.equals("CLOCK_SET")){
             if(f.length!=5||!(f[4].equals("true")||f[4].equals("false")))throw new IllegalArgumentException("Clock request");
             long rev=Long.parseLong(f[3]);boolean desired=Boolean.parseBoolean(f[4]);
-            boolean accepted=epoch==state.epoch&&rev==state.revision&&!frozen&&!quarantined&&!recoveryHold;
+            boolean accepted=state.owner.equals("C")&&epoch==state.epoch&&rev==state.revision&&!frozen&&!quarantined&&!recoveryHold;
             if(accepted)setClock(desired);
             log(accepted?"CLOCK_REQUEST_ACCEPTED":"CLOCK_REQUEST_REJECTED");
             emit("CLOCK_REPLY",state.session,Long.toString(rev),Boolean.toString(accepted));return;
@@ -419,7 +437,8 @@ public final class Session {
             revokeSent=false;frozen=false;notice="Host owns edit control";persist.run();
             if(peerHasState)emit("GRANT",state.session,"H",Long.toString(state.epoch),Long.toString(state.revision));
             else sendState();
-            Edit e=pending;pending=null;if(e!=null)applyLocal(e);return;
+            Edit e=pending;pending=null;if(e!=null)applyLocal(e);
+            if(clockIntent!=null)sendClockIntent();return;
         }
         throw new IllegalArgumentException("Unexpected message");
     }
@@ -429,7 +448,7 @@ public final class Session {
                 !(f[3].equals("true")||f[3].equals("false")))throw new IllegalArgumentException("Clock reply");
             long rev=Long.parseLong(f[2]);
             if(rev==clockRequestRevision){
-                clockRequestRevision=-1;
+                clockRequestRevision=-1;clockIntent=null;
                 notice=Boolean.parseBoolean(f[3])?"Clock change confirmed":"Clock changed elsewhere; check and retry";
                 log("CLOCK_REPLY");
             }
@@ -485,15 +504,15 @@ public final class Session {
             state.revision=rev;notice=journal.isEmpty()?"Synced":"Sync pending";reconcileReview();
             log("DELTA_APPLIED kind="+f[4]);persist.run();acknowledge();return;
         }
-        if(type.equals("ERROR")){notice=f.length>1?f[1]:"Peer error";frozen=true;quarantined=true;ready=false;retainPending();persist.run();return;}
+        if(type.equals("ERROR")){notice=f.length>1?f[1]:"Peer error";frozen=true;quarantined=true;ready=false;retainPending();clockIntent=null;clockRequestRevision=-1;persist.run();return;}
         if(type.equals("CANCEL")){
             if(state!=null&&f.length==3&&state.session.equals(f[1])&&state.owner.equals("H")){
-                retainPending();frozen=false;notice="Handover cancelled; review unrecorded tap";persist.run();
+                retainPending();clockIntent=null;clockRequestRevision=-1;frozen=false;notice="Handover cancelled; check the match";persist.run();
             }
             return;
         }
         if(type.equals("OFFER")){
-            if(pending==null){log("OFFER_IGNORED noPendingEdit");return;}
+            if(pending==null&&clockIntent==null){log("OFFER_IGNORED noPendingEdit");return;}
             if(f.length!=4||state==null||!state.session.equals(f[1])||!state.owner.equals("H")||!journal.isEmpty())
                 throw new IllegalArgumentException("Invalid offer");
             long next=Long.parseLong(f[2]),rev=Long.parseLong(f[3]);
@@ -517,7 +536,8 @@ public final class Session {
             }
             state.owner=owner;state.epoch=next;state.revision=rev;
             frozen=false;quarantined=false;ready=true;notice="Edit control transferred";persist.run();acknowledge();log("LOCK_GRANTED");
-            Edit e=pending;pending=null;if(owner.equals("C")&&e!=null)applyLocal(e);return;
+            Edit e=pending;pending=null;if(owner.equals("C")&&e!=null)applyLocal(e);
+            if(owner.equals("C")&&clockIntent!=null)sendClockIntent();return;
         }
         if(type.equals("REVOKE")){
             if(f.length!=3||state==null||!state.session.equals(f[1])||!state.owner.equals("C")||state.epoch!=Long.parseLong(f[2]))
@@ -550,6 +570,7 @@ public final class Session {
             // Resend only after handshake; IDs make retries idempotent.
             for(Edit e:journal)emit("EDIT",state.session,Long.toString(state.epoch),e.encode());
             if(state.owner.equals("C")&&pending!=null){Edit e=pending;pending=null;applyLocal(e);}
+            if(state.owner.equals("C")&&clockIntent!=null&&clockRequestRevision<0)sendClockIntent();
             return;
         }
         throw new IllegalArgumentException("Unexpected message");

@@ -283,6 +283,7 @@ public class PairTest extends Instrumentation {
     waitFor("mutual approval",()->ready());
     if(autoHost){
      click("GOAL · Home");waitFor("guest goal",()->score("B")==1);
+    badge("Slave, does not hold incident edit control");
     }else{
      waitFor("host goal",()->score("A")==1);click("GOAL · Away");
      waitFor("guest goal committed",()->score("B")==1&&pending()==0);
@@ -351,6 +352,7 @@ public class PairTest extends Instrumentation {
     badge("Master, holds incident edit control");noStartControls();status("stage","host ready");
     click("Start / pause clock");waitFor("clock started",()->running());
     click("GOAL · Home");waitFor("guest goal",()->score("B")==1);
+    badge("Slave, does not hold incident edit control");
     waitFor("yellow card",()->cards("YELLOW","B")==1);
     waitFor("guest clock paused on host",()->!running());
     waitFor("card undone",()->cards("YELLOW","B")==0);
@@ -375,9 +377,10 @@ public class PairTest extends Instrumentation {
     badge("Slave, does not hold incident edit control");noStartControls();status("stage","guest ready; bad credentials rejected");
     waitFor("host clock started",()->running());
     waitFor("host goal",()->score("A")==1);
+    click("Start / pause clock");waitFor("guest clock paused",()->!running());
+    badge("Master, holds incident edit control");
     click("GOAL · Away");waitFor("guest goal",()->score("B")==1);
     click("YELLOW · Away");waitFor("yellow confirmed",()->cards("YELLOW","B")==1&&pending()==0);
-    click("Start / pause clock");waitFor("guest clock paused",()->!running());
     // Disconnect the actual transport, preserving match state; rejoin the same host.
     engine(s->{call(s,"stopLink",new Class[]{});return null;});
     join(ip,code);waitFor("guest reconnected",()->ready());
@@ -405,3 +408,4 @@ public class PairTest extends Instrumentation {
   }
  }
 }
+

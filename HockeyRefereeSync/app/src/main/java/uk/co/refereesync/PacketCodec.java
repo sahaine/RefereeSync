@@ -124,9 +124,9 @@ public final class PacketCodec {
                 case "HELLO":
                     if(f.length!=6&&f.length!=9)throw new IOException("HELLO");
                     id(o,f[1]);num(o,positive(f[2]));journal(o,f[3]);o.writeBoolean(Boolean.parseBoolean(f[4]));num(o,positive(f[5]));
-                    if("6".equals(f[5])||"7".equals(f[5])||"8".equals(f[5])||"9".equals(f[5])){
+                    if("6".equals(f[5])||"7".equals(f[5])||"8".equals(f[5])||"9".equals(f[5])||"10".equals(f[5])){
                         if(f.length!=9)throw new IOException("HELLO proof");
-                        num(o,positive(f[6]));num(o,positive(f[7]));if(f[5].equals("7")||f[5].equals("8")||f[5].equals("9"))proof(o,f[8]);else str(o,f[8],64);
+                        num(o,positive(f[6]));num(o,positive(f[7]));if(f[5].equals("7")||f[5].equals("8")||f[5].equals("9")||f[5].equals("10"))proof(o,f[8]);else str(o,f[8],64);
                     }else if(f.length!=6)throw new IOException("HELLO version");break;
                 case "CLOCK_SET":
                     if(f.length!=5||!(f[4].equals("true")||f[4].equals("false")))throw new IOException("Clock set");
@@ -179,9 +179,9 @@ public final class PacketCodec {
             switch(t){
                 case "HELLO":{
                     String sid=id(i),ep=Long.toString(num(i)),j=journal(i),rel=Boolean.toString(i.readBoolean()),v=Long.toString(num(i));
-                    if(v.equals("6")||v.equals("7")||v.equals("8")||v.equals("9")){
+                    if(v.equals("6")||v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10")){
                         String rev=Long.toString(num(i)),count=Long.toString(num(i));
-                        f=Wire.pack(t,sid,ep,j,rel,v,rev,count,(v.equals("7")||v.equals("8")||v.equals("9"))?proof(i):str(i,64));
+                        f=Wire.pack(t,sid,ep,j,rel,v,rev,count,(v.equals("7")||v.equals("8")||v.equals("9")||v.equals("10"))?proof(i):str(i,64));
                     }else f=Wire.pack(t,sid,ep,j,rel,v);break;
                 }
                 case "CLOCK_SET":f=Wire.pack(t,id(i),Long.toString(num(i)),Long.toString(num(i)),Boolean.toString(i.readBoolean()));break;
