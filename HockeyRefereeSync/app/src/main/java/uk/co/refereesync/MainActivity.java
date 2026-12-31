@@ -495,7 +495,7 @@ public final class MainActivity extends Activity {
             if(duration<=0)continue;
             long left=Math.max(0,duration-Math.max(0,elapsed-e.at));
             if(left>0){if(b.length()>0)b.append("\n");
-                b.append(e.team).append(" · ").append(e.kind).append(IncidentDetails.display(e.kind,e.target))
+                b.append(MatchState.teamMark(e.team)).append(" · ").append(e.kind).append(IncidentDetails.display(e.kind,e.target))
                     .append(" · ").append(format((left+999)/1000*1000));}
         }
         return b.length()==0?"No timed penalties active":b.toString();
@@ -646,7 +646,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 3.7",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 3.8",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}

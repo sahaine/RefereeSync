@@ -97,6 +97,7 @@ The log and shared report use Clock Time (local wall time), Match Time
 (total playing time), Period Time (elapsed in that period), and Action.
 Older records without a wall timestamp show a dash rather than an invented time.
 Short corner awards are logged and show a separate 40-second preparation
-countdown below the match clock. Corner taken ends it. The re-award button has been removed from the interface. Match time is controlled
+countdown below the match clock. Corner taken ends it; Corner re-award records
+a re-award without starting another countdown. Match time is controlled
 separately by the umpire. The 40-second default reflects FIH outdoor tournament
 regulations, which may not apply to every competition.

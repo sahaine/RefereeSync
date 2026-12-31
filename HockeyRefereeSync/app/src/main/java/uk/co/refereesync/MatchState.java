@@ -198,6 +198,12 @@ public final class MatchState {
         if(e.kind.equals("PERIOD")){breakAnchor=-1;breakBase=0;}
         return true;
     }
+    /** Display only: wire team IDs remain A/B for compatibility. */
+    public static String teamMark(String team){
+        if("A".equals(team))return "H";
+        if("B".equals(team))return "A";
+        return "?";
+    }
     public int score(String team){int n=0;for(Edit e:incidents().values())if(e.kind.equals("GOAL")&&e.team.equals(team))n++;return n;}
     public String encode(){
         String[] f=new String[9+log.size()];

@@ -117,8 +117,6 @@ public class PairTest extends Instrumentation {
        ((android.graphics.drawable.GradientDrawable)card.getBackground()).getColor().getDefaultColor()!=colors[i])
       throw new Exception("Card colour missing: "+cards[i]);
    }
-   if(button(root,"Corner re-award · Home")!=null||button(root,"Corner re-award · Away")!=null)
-    throw new Exception("Corner re-award option should be hidden");
    Button undo=button(root,"Undo last event"),goal=button(root,"GOAL · Home");
    if(undo==null||goal==null)throw new Exception("Event controls missing");
    ViewGroup parent=(ViewGroup)undo.getParent();

@@ -49,7 +49,7 @@ public final class MatchService extends Service implements MatchTransport.Listen
             Session m=s.session;state=m==null||m.state==null?null:m.state.copy(s.now);
             peerConfirmedRevision=m==null?-1:m.peerConfirmedRevision();rttMs=m==null?-1:m.roundTripMs();queueDepth=s.active==null?0:s.active.queueDepth();
             queueHighWater=s.active==null?0:s.active.queueHighWater();queueMaxAgeMs=s.active==null?0:s.active.queueMaxAgeMs();
-            review=m==null||m.reviewIntent()==null?"":m.reviewIntent().kind+" · "+m.reviewIntent().team;
+            review=m==null||m.reviewIntent()==null?"":m.reviewIntent().kind+" · "+MatchState.teamMark(m.reviewIntent().team);
             clockAvailable=m!=null&&m.clockAvailable();
             host=m!=null&&m.host;connected=m!=null&&m.connected;ready=m!=null&&m.ready;
             frozen=m==null||m.frozen;editable=m!=null&&m.canEdit()&&m.reviewIntent()==null;pending=m==null?0:m.pendingCount();

@@ -3,6 +3,7 @@ import java.util.*;
 public final class TimelineCornerTest {
  static void check(boolean b,String s){if(!b)throw new AssertionError(s);}
  public static void main(String[] args)throws Exception{
+  check(MatchState.teamMark("A").equals("H")&&MatchState.teamMark("B").equals("A"),"home/away display marks");
   long[] mono={1000},wall={1700000000000L};
   ArrayDeque<String> hc=new ArrayDeque<>(),ch=new ArrayDeque<>();
   Session h=new Session(true,()->mono[0],hc::add,()->{},s->{},()->wall[0]);
