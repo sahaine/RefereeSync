@@ -544,7 +544,7 @@ public class PairTest extends Instrumentation {
     waitFor("host ready",()->ready());badge("Wi-Fi active match connection");
     badge("Master, holds event edit control");noStartControls();status("stage","host ready");
     checkFormatPresets();
-    click("Start clock");waitFor("clock started",()->running());
+    click("Start timer");waitFor("clock started",()->running());
     waitFor("clock confirmed",()->confirmed());
     pairedLayoutAndStableClock();
     click("GOAL · Home");waitFor("guest goal",()->score("B")==1);

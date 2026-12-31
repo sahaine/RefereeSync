@@ -7,11 +7,11 @@ public final class ClockHistoryTest {
   Session h=new Session(true,()->time[0],hc::add,()->{},x->{},()->1700000000000L+time[0]),
    c=new Session(false,()->time[0],ch::add,()->{},x->{},()->1700000000000L+time[0]);
   h.connected();c.connected();pump(h,c,hc,ch);
-  check(h.state.clockButtonLabel().equals("Start clock"),"initial label");
+  check(h.state.clockButtonLabel().equals("Start timer"),"initial label");
   h.toggleClock();pump(h,c,hc,ch);
   check(h.state.clockButtonLabel().equals("Pause timer")&&c.state.clockButtonLabel().equals("Pause timer"),"running label");
   time[0]+=5000;c.toggleClock();pump(h,c,hc,ch);
-  check(h.state.clockButtonLabel().equals("Resume clock")&&c.state.clockButtonLabel().equals("Resume clock"),"paused label");
+  check(h.state.clockButtonLabel().equals("Resume timer")&&c.state.clockButtonLabel().equals("Resume timer"),"paused label");
   time[0]+=2000;c.toggleClock();pump(h,c,hc,ch);
   check(h.state.clockEvents.size()==3&&c.state.clockEvents.size()==3,"both histories");
   for(int i=0;i<3;i++){

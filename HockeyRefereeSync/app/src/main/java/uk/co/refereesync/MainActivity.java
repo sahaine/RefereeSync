@@ -539,7 +539,9 @@ public final class MainActivity extends Activity {
         if(breakClock!=null&&m.canAdvance()){
             long left=m.breakRemaining();setText(breakClock,left>0?"Interval · "+format((left+999)/1000*1000):"Interval complete");
         }
-        setText(penaltyClock,penaltyText(m));
+        String penalties=penaltyText(m);
+        setText(penaltyClock,penalties);
+        if(penaltyClock!=null)penaltyClock.setVisibility(penalties.isEmpty()?View.GONE:View.VISIBLE);
         Edit corner=m.activeCorner();
         if(cornerClock!=null&&corner!=null){
             long left=CornerDetails.remaining(corner.target,System.currentTimeMillis());
@@ -562,7 +564,7 @@ public final class MainActivity extends Activity {
                 b.append(MatchState.teamMark(e.team)).append(" · ").append(e.kind).append(IncidentDetails.display(e.kind,e.target))
                     .append(" · ").append(format((left+999)/1000*1000));}
         }
-        return b.length()==0?"No timed penalties active":b.toString();
+        return b.toString();
     }
     private EditText number(String hint){
         EditText t=new EditText(this);t.setHint(hint);t.setSingleLine(true);
@@ -792,7 +794,9 @@ public final class MainActivity extends Activity {
             body.addView(scoreboard);
             totalClock=label("",13,muted,false);body.addView(totalClock);
             if(m.canAdvance()){breakClock=label("",30,orange,true);body.addView(breakClock);}
-            penaltyClock=label(penaltyText(m),21,muted,false);body.addView(penaltyClock);
+            String penalties=penaltyText(m);
+            penaltyClock=label(penalties,21,muted,false);
+            penaltyClock.setVisibility(penalties.isEmpty()?View.GONE:View.VISIBLE);body.addView(penaltyClock);
             Edit corner=m.activeCorner();
             if(corner!=null&&!corner.target.isEmpty()){
                 cornerClock=label("",22,orange,true);body.addView(cornerClock);

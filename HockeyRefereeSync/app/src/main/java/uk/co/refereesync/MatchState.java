@@ -122,9 +122,9 @@ public final class MatchState {
         for(int i=clockEvents.size()-1;i>=0;i--){
             ClockEvent e=clockEvents.get(i);
             if(e.at<start)break;
-            if(e.running)return "Resume clock";
+            if(e.running)return "Resume timer";
         }
-        return "Start clock";
+        return "Start timer";
     }
     public static void validateFormat(String value){
         if(value==null||!value.matches("[1-9][0-9]?x[1-9][0-9]{0,2}"))throw new IllegalArgumentException("Invalid match format");
