@@ -72,6 +72,13 @@ public class PairTest extends Instrumentation {
    if(home==null||away==null||home.getWidth()==0||home.getWidth()!=away.getWidth()||
       home.getParent()!=away.getParent()||home.getLeft()>=away.getLeft())
      throw new Exception("Team buttons are not equal side-by-side");
+   Object health=get(activity,"healthLine");
+   if(!(health instanceof TextView)||!((TextView)health).getText().toString().startsWith("Sync:"))
+     throw new Exception("Sync status missing");
+   View badgeParent=(View)((TextView)health).getParent();
+   if(!(badgeParent instanceof ViewGroup)||((ViewGroup)badgeParent).getChildCount()!=2||
+      ((ViewGroup)badgeParent).getChildAt(1)!=health)
+     throw new Exception("Sync status not beside role badge");
    clockRef.set(get(activity,"clock"));
   }catch(Exception e){throw new RuntimeException(e);}});
   if(clockRef.get()==null)throw new Exception("Clock missing");

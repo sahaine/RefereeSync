@@ -609,7 +609,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(52),dp(52));mp.rightMargin=dp(10);
         heading.addView(mark,mp);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(label("REFEREE SYNC LAB · 2.7",13,orange,true));
+        titles.addView(label("REFEREE SYNC LAB · 2.8",13,orange,true));
         titles.addView(label("Hockey match",28,navy,true));
         heading.addView(titles);body.addView(heading);
         if(view==null){body.addView(label("Starting match service…",16,muted,false));return;}
@@ -622,8 +622,12 @@ public final class MainActivity extends Activity {
         if(m!=null){
             boolean master=(view.host?"H":"C").equals(m.owner);
             LinearLayout roleRow=new LinearLayout(this);
+            roleRow.setOrientation(LinearLayout.HORIZONTAL);roleRow.setGravity(Gravity.CENTER_VERTICAL);
             roleRow.setPadding(0,dp(3),0,dp(3));
             roleRow.addView(new RoleBadge(this,master,view.connected&&view.ready));
+            healthLine=label(healthText(),15,muted,true);
+            LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,-2,1);hp.leftMargin=dp(8);
+            roleRow.addView(healthLine,hp);
             body.addView(roleRow);
             gap(10);body.addView(label("HOME                      AWAY",12,muted,true));
             body.addView(label(m.score("A")+"       :       "+m.score("B"),38,navy,true));
@@ -631,7 +635,6 @@ public final class MainActivity extends Activity {
             clock=label("",44,navy,true);body.addView(clock);
             totalClock=label("",13,muted,false);body.addView(totalClock);
             if(m.canAdvance()){breakClock=label("",30,orange,true);body.addView(breakClock);}
-            healthLine=label(healthText(),15,muted,true);body.addView(healthLine);
             if(view.host){peerLine=label(peerText(),14,muted,false);body.addView(peerLine);}
             if(!view.review.isEmpty()){
                 body.addView(label("Not recorded: "+view.review,16,orange,true));
