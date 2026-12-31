@@ -13,7 +13,8 @@ paired Android/Wear OS companion, not a standalone watch or iPhone app.
   retained for two minutes. Long-press for the full penalty list.
 - Tap the phone's Home or Away penalty area to open its Add card picker.
   It shows a green triangle, yellow square and red circle with accessible
-  labels; the close control cancels without recording a card.
+  labels; the close control cancels without recording a card. Empty penalty
+  areas show a grey hand-and-card icon on the phone and watch.
 - Tap the left penalty area for a Home card or the right for an Away card,
   even if the area is empty. Tap elsewhere to add a goal or card. Choose the team, optional goal
   scorer, or card colour, required player number, optional reason and

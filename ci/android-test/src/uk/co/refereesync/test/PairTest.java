@@ -187,7 +187,7 @@ public class PairTest extends Instrumentation {
    String[] cards={"GREEN","YELLOW","RED"},shapes={"triangle","square","circle"};
    for(String team:new String[]{"Home","Away"}){
     Button add=button(root,"Add card · "+team);
-    if(add==null)throw new Exception("Add card control missing");
+    if(add==null||add.getCompoundDrawables()[1]==null)throw new Exception("Empty card indicator missing");
     add.performClick();
     android.app.AlertDialog picker=(android.app.AlertDialog)get(activity,"cardPicker");
     if(picker==null||!picker.isShowing())throw new Exception("Card picker missing");

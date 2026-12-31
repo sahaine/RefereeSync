@@ -686,6 +686,15 @@ public final class MainActivity extends Activity {
         if(!text.toString().contentEquals(button.getText())||!penaltyStyle.equals(button.getTag())){
             button.setText(text);button.setTag(penaltyStyle);
         }
+        boolean running=false;
+        for(Edit e:m.incidents().values())if(e.team.equals(team)&&
+            IncidentDetails.penaltyMs(e.target)>0&&
+            PenaltyDisplay.remaining(e.at,IncidentDetails.penaltyMs(e.target),m.elapsed())>0)running=true;
+        boolean hasIcon=button.getCompoundDrawables()[1]!=null;
+        if(!running&&!hasIcon){
+            int iconId=getResources().getIdentifier("ic_card_hand","drawable",getPackageName());
+            if(iconId!=0)button.setCompoundDrawablesWithIntrinsicBounds(null,getDrawable(iconId),null,null);
+        }else if(running&&hasIcon)button.setCompoundDrawablesWithIntrinsicBounds(null,null,null,null);
     }
     private void updatePenaltySides(MatchState m){
         updatePenaltySide(homePenalty,m,"A");updatePenaltySide(awayPenalty,m,"B");

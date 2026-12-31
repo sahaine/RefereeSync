@@ -2,6 +2,7 @@ package uk.co.refereesync.wear;
 
 import android.content.Context;
 import android.graphics.*;
+import android.graphics.drawable.Drawable;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -12,6 +13,7 @@ import java.util.Locale;
 /** Original, high-contrast round-screen layout; no weather/location widgets. */
 final class MatchFace extends View {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Drawable cardIcon;
     private final Runnable details;
     private final IntConsumer addCard;
     private final int homeAction=View.generateViewId(),awayAction=View.generateViewId();
@@ -21,7 +23,8 @@ final class MatchFace extends View {
     private String notice="";
     private static final int BG=0xff102331,WHITE=0xfff6f8fb,MUTED=0xffa9bdc9,
         CYAN=0xff55d9e8,OFF=0xff73828c,GREEN=0xff72e2a0,YELLOW=0xffffcf68,RED=0xffff8185;
-    MatchFace(Context c,Runnable details,IntConsumer addCard){super(c);this.details=details;this.addCard=addCard;setClickable(true);
+    MatchFace(Context c,Runnable details,IntConsumer addCard){super(c);this.details=details;this.addCard=addCard;
+        cardIcon=c.getDrawable(R.drawable.ic_card_hand);setClickable(true);
         setOnClickListener(v->details.run());setContentDescription("Match screen, tap to add an event");}
     private int sideAt(float x,float y){
         float scale=Math.min(getWidth(),getHeight())/300f;if(scale<=0)return -1;
@@ -85,7 +88,12 @@ final class MatchFace extends View {
         p.setStyle(Paint.Style.FILL);p.setColor(0xff1d394a);
         c.drawRoundRect(x-43,204,x+43,241,10,10,p);
         if(next!=null){p.setColor(col);c.drawRoundRect(x-43,210,x-39,235,2,2,p);}
-        text(c,next==null?"—":time(frame.remaining(next,now)),x+2,230,21,col,true);
+        long left=next==null?0:frame.remaining(next,now);
+        if(next==null||left==0){
+            int cx=(int)(next==null?x:x-24);
+            cardIcon.setBounds(cx-12,210,cx+12,234);cardIcon.draw(c);
+            if(next!=null)text(c,"00:00",x+15,229,13,MUTED,true);
+        }else text(c,time(left),x+2,230,21,col,true);
     }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);c.drawColor(BG);
