@@ -193,8 +193,27 @@ public class PairTest extends Instrumentation {
   });
   if(found.get()!=null)throw new Exception("Routine status visible: "+found.get());
  }
+ boolean checkedHtmlExport=false;
+ void checkHtmlExport()throws Exception{
+  if(checkedHtmlExport)return;checkedHtmlExport=true;
+  Context ctx=getTargetContext();
+  Class<?> provider=Class.forName("uk.co.refereesync.LogProvider",true,ctx.getClassLoader());
+  String sample="<!doctype html><html><body>Home 2 : 1 Away · test</body></html>";
+  java.io.File file=(java.io.File)provider.getMethod("writeHtml",Context.class,String.class).invoke(null,ctx,sample);
+  try{
+   android.net.Uri uri=(android.net.Uri)provider.getMethod("uri",java.io.File.class).invoke(null,file);
+   ContentResolver resolver=ctx.getContentResolver();
+   if(!"text/html".equals(resolver.getType(uri)))throw new Exception("Wrong HTML MIME type");
+   StringBuilder out=new StringBuilder();
+   try(java.io.BufferedReader in=new java.io.BufferedReader(new java.io.InputStreamReader(
+       resolver.openInputStream(uri),java.nio.charset.StandardCharsets.UTF_8))){
+    String line;while((line=in.readLine())!=null)out.append(line);
+   }
+   if(!sample.equals(out.toString()))throw new Exception("HTML export content changed");
+  }finally{file.delete();}
+ }
  void pairedLayoutAndStableClock()throws Exception{
-  checkSafeArea(false);checkDoubleTap();noRoutineStatus();
+  checkSafeArea(false);checkDoubleTap();checkHtmlExport();noRoutineStatus();
   int expectedScore=score("A");
   AtomicReference<String> error=new AtomicReference<>();
   AtomicReference<Object> clockRef=new AtomicReference<>();

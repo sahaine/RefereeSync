@@ -20,6 +20,15 @@ public final class MatchLogExportTest {
       "SUB · #12 off, #15 on","Removed Away YELLOW"})check(out.contains(expected),expected);
   check(!out.contains(goal)&&!out.contains(card)&&!out.contains(m.session),"no internal IDs");
   check(!out.contains("Player details updated for"),"no redundant annotation row");
+  String html=MatchLogExport.html(m,"Sync <script>alert('x')</script> & pending",1);
+  for(String expected:new String[]{"<!doctype html>","Home 1 : 0 Away","Clock Time","Match Time",
+      "Home Field goal · #9","Away YELLOW · #12","Pending changes: 1",
+      "Sync &lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; pending","</html>"})
+    check(html.contains(expected),"HTML "+expected);
+  check(!html.contains("<script>")&&!html.contains(goal)&&!html.contains(card),"HTML escaping and privacy");
+  check(html.indexOf("Removed Away YELLOW")<html.indexOf("Home Field goal"),"HTML newest first");
+  MatchState empty=new MatchState(()->0L);
+  check(MatchLogExport.html(empty,"",0).contains("No events recorded."),"empty HTML");
   System.out.println("PASS shareable match log, clock, attribution, removal and privacy");
  }
 }

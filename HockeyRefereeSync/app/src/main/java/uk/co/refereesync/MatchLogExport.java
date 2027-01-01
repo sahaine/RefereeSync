@@ -115,6 +115,46 @@ public final class MatchLogExport {
         Collections.reverse(entries); // Newest first in both the screen and shared log.
         return entries;
     }
+    /** Escape all dynamic content, including labels supplied by a peer. */
+    private static String escape(String s){
+        if(s==null)return "";
+        return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
+            .replace("\"","&quot;").replace("'","&#39;");
+    }
+    /** Standalone, offline-readable report using the same timeline as the screen. */
+    public static String html(MatchState m,String sync,int pending){
+        StringBuilder b=new StringBuilder(4096);
+        b.append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">")
+         .append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
+         .append("<title>RefereeSync match log</title><style>")
+         .append("body{margin:0;background:#f1f4f6;color:#14232f;font:16px/1.5 system-ui,sans-serif}")
+         .append("main{max-width:860px;margin:24px auto;padding:20px;background:white;border-radius:14px}")
+         .append("h1,h2{line-height:1.2}h1{margin:0;color:#1764ba}h2{font-size:1.2rem}")
+         .append(".score{font-size:2.4rem;font-weight:700;color:#1764ba;margin:8px 0}")
+         .append(".meta{color:#465c6c}table{border-collapse:collapse;width:100%;text-align:left}")
+         .append("th,td{padding:9px 8px;border-bottom:1px solid #dce4e9;vertical-align:top}")
+         .append("th{background:#edf3f8}td:first-child,td:nth-child(2){white-space:nowrap;font-variant-numeric:tabular-nums}")
+         .append("@media print{body{background:white}main{margin:0;padding:0}tr{break-inside:avoid}}")
+         .append("</style></head><body><main><h1>RefereeSync match log</h1>")
+         .append("<div class=\"score\">Home ").append(m.score("A")).append(" : ").append(m.score("B")).append(" Away</div>")
+         .append("<p class=\"meta\">Match time: ").append(escape(time(m.elapsed())))
+         .append(" · Period ").append(m.period()).append(" / ").append(m.format()[0])
+         .append(" · ").append(m.format()[1]).append(" min<br>Shared at (local): ")
+         .append(escape(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss z",Locale.UK).format(new Date())))
+         .append("<br>Sync: ").append(escape(sync)).append(" · Pending changes: ").append(pending).append("</p>")
+         .append("<h2>Match timeline</h2>");
+        if(m.clockEventsDropped>0)b.append("<p>Older clock entries omitted: ").append(m.clockEventsDropped).append("</p>");
+        List<Entry> entries=timeline(m);
+        if(entries.isEmpty())b.append("<p>No events recorded.</p>");
+        else {
+            b.append("<table><thead><tr><th scope=\"col\">Clock Time</th><th scope=\"col\">Match Time</th><th scope=\"col\">Action</th></tr></thead><tbody>");
+            for(Entry e:entries)b.append("<tr><td>").append(escape(clockTime(e.wall)))
+                .append("</td><td>").append(escape(time(e.match))).append("</td><td>")
+                .append(escape(e.action)).append("</td></tr>");
+            b.append("</tbody></table>");
+        }
+        return b.append("</main></body></html>").toString();
+    }
     public static String text(MatchState m,String sync,int pending){
         StringBuilder b=new StringBuilder("RefereeSync match log\n");
         b.append("Score: Home ").append(m.score("A")).append(" : ").append(m.score("B")).append(" Away\n");

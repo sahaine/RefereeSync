@@ -599,20 +599,26 @@ public final class MainActivity extends Activity {
             .format(new java.util.Date(files[i].lastModified()));
         new AlertDialog.Builder(this).setTitle("Archived matches").setItems(names,(d,i)->{
             try{MatchState saved=archive.read(files[i],SystemClock::elapsedRealtime);
-                shareReport(MatchLogExport.text(saved,"Archived",0));
+                shareReport(saved,"Archived",0);
             }catch(Exception e){alert("This archive could not be read. It has not been deleted.");}
         }).setNegativeButton("Close",null).show();
     }
-    private void shareReport(String report){
-        Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_SUBJECT,"RefereeSync match log").putExtra(Intent.EXTRA_TEXT,report);
-        try{startActivity(Intent.createChooser(send,"Share match log"));}
+    private void shareReport(MatchState state,String sync,int pending){
+        try{
+            java.io.File file=LogProvider.writeHtml(this,MatchLogExport.html(state,sync,pending));
+            android.net.Uri uri=LogProvider.uri(file);
+            Intent send=new Intent(Intent.ACTION_SEND).setType("text/html")
+                .putExtra(Intent.EXTRA_SUBJECT,"RefereeSync match log")
+                .putExtra(Intent.EXTRA_STREAM,uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newUri(getContentResolver(),"Match log",uri));
+            startActivity(Intent.createChooser(send,"Share HTML match log"));
+        }catch(java.io.IOException e){alert("Could not prepare the HTML match log. Please try again.");}
         catch(ActivityNotFoundException e){alert("No app is available to share the match log.");}
     }
     private void shareMatchLog(){
         if(view==null||view.state==null)return;
-        String report=MatchLogExport.text(view.state,view.health,view.pending);
-        shareReport(report);
+        shareReport(view.state,view.health,view.pending);
     }
     private String periodText(MatchState m){
         return "Period "+m.period()+" / "+m.format()[0];
