@@ -184,8 +184,17 @@ public class PairTest extends Instrumentation {
   }catch(Exception e){error.set(e.toString());}});
   if(error.get()!=null)throw new Exception(error.get());
  }
+ void noRoutineStatus()throws Exception{
+  AtomicReference<String> found=new AtomicReference<>();
+  runOnMainSync(()->{
+   View root=activity.getWindow().getDecorView();
+   for(String text:new String[]{"Event recorded"})
+    if(hasText(root,text))found.set(text);
+  });
+  if(found.get()!=null)throw new Exception("Routine status visible: "+found.get());
+ }
  void pairedLayoutAndStableClock()throws Exception{
-  checkSafeArea(false);checkDoubleTap();
+  checkSafeArea(false);checkDoubleTap();noRoutineStatus();
   int expectedScore=score("A");
   AtomicReference<String> error=new AtomicReference<>();
   AtomicReference<Object> clockRef=new AtomicReference<>();
@@ -602,6 +611,7 @@ public class PairTest extends Instrumentation {
     String originalMatch=(String)engine(s->get(get(get(s,"session"),"state"),"session"));
     if(autoHost){
      click("GOAL · Home");waitFor("guest goal",()->score("B")==1);
+    noRoutineStatus();
     badge("Slave, does not hold event edit control");
     }else{
      waitFor("host goal",()->score("A")==1);click("GOAL · Away");

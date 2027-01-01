@@ -625,7 +625,7 @@ public final class MainActivity extends Activity {
             .append(v.clockAvailable).append(v.canEndShared).append(v.pending).append(v.review).append(v.connectionRoute)
             .append(v.recovery).append(v.canRecover)
             .append(v.usingNearby).append(v.usingInternet).append(v.internetCode).append(v.reconnecting).append(v.confirmation).append(!v.code.isEmpty());
-        if(advanced||v.usingNearby&&!v.connected)k.append(v.notice).append(v.transport);
+        if(advanced||v.frozen)k.append(v.notice).append(v.transport);
         for(NearbyLink.Candidate c:v.nearbyPeers)k.append("|").append(c.key).append(":").append(c.label);
         return k.toString();
     }
@@ -1016,17 +1016,12 @@ public final class MainActivity extends Activity {
             linkLine=label(linkText(),14,muted,false);body.addView(linkLine);
         }
         if(view.state==null)body.addView(new ConnectionBadge(this,view.connectionRoute,true));
-        if(view.connected&&!view.ready)body.addView(label("Link syncing…",14,muted,false));
-        if(view.connectionRoute==ConnectionRoute.OTHER)body.addView(label("Other transport linked",14,muted,false));
-        if((view.usingNearby||view.usingInternet)&&!view.connected&&!view.notice.isEmpty()){
-            body.addView(label(view.notice,14,muted,false));
-        }
         MatchState m=view.state;
         if(m!=null){
             boolean enabled=view.review.isEmpty()&&(view.editable||(view.connected&&view.ready&&!view.frozen));
-            if(view.notice.equals("Other phone ended sharing; this match is independent")||
-               view.notice.equals("Working independently; current match retained"))
-                body.addView(label(view.notice,15,orange,true));
+            // Routine connection and success notices belong in diagnostics, not the match screen.
+            // Keep blocking failures visible so the referee knows why editing is unavailable.
+            if(view.frozen&&!view.notice.isEmpty())body.addView(label(view.notice,15,orange,true));
             boolean master=(view.host?"H":"C").equals(m.owner);
             LinearLayout roleRow=new LinearLayout(this);
             roleRow.setOrientation(LinearLayout.HORIZONTAL);roleRow.setGravity(Gravity.CENTER_VERTICAL);
