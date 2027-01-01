@@ -235,8 +235,8 @@ public class PairTest extends Instrumentation {
       ((View)sub.getParent()).getParent()!=parent||end.getParent()!=work.getParent()||
       ((View)end.getParent()).getParent()!=parent||
       parent.indexOfChild(share)<=parent.indexOfChild((View)sub.getParent())||
-      parent.indexOfChild((View)end.getParent())<=parent.indexOfChild(share))
-     throw new Exception("Match ending controls must follow Share match log");
+      parent.indexOfChild((View)end.getParent())>=parent.indexOfChild(share))
+     throw new Exception("Match ending controls must precede the match log");
    View penalty=(View)get(activity,"penaltyClock"),total=(View)get(activity,"totalClock");
    if(penalty==null||total==null||!(penalty.getParent() instanceof View))
      throw new Exception("Penalties must be pinned");

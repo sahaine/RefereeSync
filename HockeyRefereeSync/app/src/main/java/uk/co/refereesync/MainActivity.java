@@ -1157,6 +1157,7 @@ public final class MainActivity extends Activity {
             inlineCardButtons(enabled);
             if(showShortCorners())teamButtons("SHORT",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
             if(showSubs())teamButtons("Sub",this::substitution,enabled);
+            matchExitControls();
             gap(8);body.addView(label("Match log",18,navy,true));
             timelineRow("Clock Time","Match Time","Action",true);
             if(m.clockEventsDropped>0)body.addView(label(m.clockEventsDropped+" older clock entries omitted",12,muted,false));
@@ -1165,7 +1166,6 @@ public final class MainActivity extends Activity {
             for(MatchLogExport.Entry e:entries)timelineRow(MatchLogExport.clockTime(e.wall),
                 MatchLogExport.time(e.match),e.action,false);
             button("Share match log",this::shareMatchLog,true);
-            matchExitControls();
         }
         gap(12);if(view.state==null)body.addView(label("Link operators",19,navy,true));
         if(view.state==null){
