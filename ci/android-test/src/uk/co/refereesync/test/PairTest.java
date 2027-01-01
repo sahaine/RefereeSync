@@ -14,7 +14,7 @@ import java.util.function.Consumer;
 public class PairTest extends Instrumentation {
  Bundle args; Object service; Class<?> sc; Activity activity; long waitMs=420000;
  final AtomicReference<Object> projection=new AtomicReference<>();
- boolean testedGoalExpiry=false;
+ boolean testedGoalExpiry=false, testedCardPersistence=false;
  public void onCreate(Bundle b){super.onCreate(b);args=b;start();}
  static Field field(Object o,String name)throws Exception{
   Field f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f;
@@ -364,6 +364,14 @@ public class PairTest extends Instrumentation {
   if(goal&&!testedGoalExpiry){
    testedGoalExpiry=true;Thread.sleep(5600);
    if(prompt()!=null)throw new Exception("Goal prompt did not expire");return;
+  }
+  // A valid number must not cause a card prompt to auto-submit at the goal timeout.
+  if(!goal&&!testedCardPersistence){
+   testedCardPersistence=true;
+   runOnMainSync(()->{try{((EditText)get(activity,"scorerNumber")).setText("12");}
+    catch(Exception e){throw new RuntimeException(e);}});
+   Thread.sleep(5600);
+   if(prompt()!=d)throw new Exception("Card prompt closed before explicit save");
   }
   // Cards require a player, including red cards. Goals remain optional.
   final android.app.AlertDialog dialog=(android.app.AlertDialog)d;

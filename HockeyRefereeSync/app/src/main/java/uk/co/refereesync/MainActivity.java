@@ -844,8 +844,7 @@ public final class MainActivity extends Activity {
             d.dismiss(); // Skipping a goal never removes it.
         };
         Runnable expiry=()->{
-            if(!d.isShowing())return;
-            if(card){save.run();return;} // Required card details never expire blank.
+            if(card||!d.isShowing())return;
             if(!player.getText().toString().trim().isEmpty())save.run();
             if(d.isShowing())skip.run();
         };
@@ -853,7 +852,8 @@ public final class MainActivity extends Activity {
             d.getButton(-1).setOnClickListener(v->save.run());
             if(!card)d.getButton(-2).setOnClickListener(v->skip.run());
             long delay=PlayerPromptPolicy.timeoutMs(playerPromptSeconds());
-            if(delay>0)ui.postDelayed(expiry,delay);
+            // Card details are required: never dismiss or submit them on a timer.
+            if(!card&&delay>0)ui.postDelayed(expiry,delay);
         });
 
         d.setOnDismissListener(x->{
