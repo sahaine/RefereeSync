@@ -802,10 +802,10 @@ public final class MainActivity extends Activity {
         LinearLayout box=form();
         EditText player=number("Player number (0–999)");scorerNumber=player;player.setTag("scorer-number");
         box.setFocusableInTouchMode(true);box.addView(player);
-        EditText duration=number("Duration in seconds");duration.setTag("card-duration");
+        EditText duration=number("Duration in minutes");duration.setTag("card-duration");
         if(timed){
-            box.addView(label("Penalty duration (seconds)",14,muted,true));
-            duration.setText(kind.equals("GREEN")?"120":"300");box.addView(duration);
+            box.addView(label("Penalty duration (minutes)",14,muted,true));
+            duration.setText(kind.equals("GREEN")?"2":"5");box.addView(duration);
         }
         Spinner reason=new Spinner(this);reason.setTag("card-reason");
         if(card){
@@ -823,8 +823,8 @@ public final class MainActivity extends Activity {
         scorerDialog=d;scorerActive=data;
         Runnable save=()->{
             try{
-                long ms=timed?Math.multiplyExact(Long.parseLong(duration.getText().toString()),1000L):0;
-                if(timed&&ms<=0){duration.setError("Enter a duration greater than zero");return;}
+                long ms=timed?Math.multiplyExact(Long.parseLong(duration.getText().toString()),60000L):0;
+                if(timed&&(ms<=0||ms>86400000L)){duration.setError("Enter 1 to 1440 minutes");return;}
                 String number=player.getText().toString().trim();
                 if(!PlayerPromptPolicy.validPlayer(card,number)){
                     player.setError(card?"Player number is required":"Enter a valid player number");return;
@@ -901,10 +901,12 @@ public final class MainActivity extends Activity {
         long start=m.periodEnd()-(long)m.format()[1]*60000L;
         long available=add?m.elapsed()-start:m.periodEnd()-m.elapsed();
         java.util.ArrayList<Integer> seconds=new java.util.ArrayList<>();
-        for(int n:new int[]{1,5,10,30,60,120,300})if(n*1000L<=available)seconds.add(n);
+        for(int n:new int[]{30,60,120,300})if(n*1000L<=available)seconds.add(n);
         if(seconds.isEmpty()){alert(add?"No time can be added in this period.":"No time can be removed in this period.");return;}
         String[] labels=new String[seconds.size()];
-        for(int i=0;i<labels.length;i++)labels[i]=seconds.get(i)+" seconds";
+        for(int i=0;i<labels.length;i++){
+            int n=seconds.get(i);labels[i]=n==30?"30 seconds":(n/60)+" minute"+(n==60?"":"s");
+        }
         if(timeAdjustmentDialog!=null&&timeAdjustmentDialog.isShowing())return;
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(add?"Add time":"Remove time")
             .setItems(labels,(ignored,index)->{

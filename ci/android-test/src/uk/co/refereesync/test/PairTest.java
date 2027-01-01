@@ -312,7 +312,14 @@ public class PairTest extends Instrumentation {
     android.app.AlertDialog d=(android.app.AlertDialog)get(activity,"timeAdjustmentDialog");
     if(d==null||!d.isShowing()||d.getListView()==null)return;
     android.widget.ListView list=d.getListView();int n=list.getCount();
-    if(n>0)selected.set(list.performItemClick(null,n-1,list.getItemIdAtPosition(n-1)));
+    if(!add){
+     String[] expected={"30 seconds","1 minute","2 minutes","5 minutes"};
+     if(n!=expected.length)throw new Exception("Unexpected remove-time choices: "+n);
+     for(int j=0;j<n;j++)if(!expected[j].equals(String.valueOf(list.getItemAtPosition(j))))
+      throw new Exception("Wrong time choice at "+j);
+    }
+    if(n>0&&"30 seconds".equals(String.valueOf(list.getItemAtPosition(0))))
+     selected.set(list.performItemClick(null,0,list.getItemIdAtPosition(0)));
    }catch(Exception e){throw new RuntimeException(e);}});
    if(!selected.get())Thread.sleep(200);
   }
@@ -375,7 +382,11 @@ public class PairTest extends Instrumentation {
      View duration=dialog.getWindow().getDecorView().findViewWithTag("card-duration");
      if(timed&&duration==null)throw new Exception("Timed card duration missing");
      if(!timed&&duration!=null)throw new Exception("Unexpected red-card duration");
-     if(timed)((EditText)duration).setText("180");
+     if(timed){
+      String expected=String.valueOf(((EditText)duration).getText());
+      if(!expected.equals("2")&&!expected.equals("5"))throw new Exception("Card duration not in minutes");
+      ((EditText)duration).setText("3");
+     }
      Spinner reason=(Spinner)dialog.getWindow().getDecorView().findViewWithTag("card-reason");
      if(reason==null)throw new Exception("Card reason missing");
      reason.setSelection(2);
@@ -592,8 +603,8 @@ public class PairTest extends Instrumentation {
     click("Start timer");waitFor("clock started",()->running());
     waitFor("clock confirmed",()->confirmed());
     pairedLayoutAndStableClock();
-    chooseTime(true);waitFor("added time confirmed",()->timeAdjustments()==1&&confirmed());
-    chooseTime(false);waitFor("removed time confirmed",()->timeAdjustments()==2&&confirmed());
+    chooseTime(false);waitFor("removed time confirmed",()->timeAdjustments()==1&&confirmed());
+    chooseTime(true);waitFor("added time confirmed",()->timeAdjustments()==2&&confirmed());
     pairedLayoutAndStableClock();
     click("GOAL · Home");waitFor("guest goal",()->score("B")==1);
     badge("Slave, does not hold event edit control");
