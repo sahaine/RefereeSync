@@ -1039,9 +1039,8 @@ public final class MainActivity extends Activity {
             roleRow.addView(healthLine,hp);
             roleRow.addView(new ConnectionBadge(this,view.connectionRoute,true),icons);
             top.addView(roleRow);
-            String formatLabel="Match format · "+m.format()[0]+"x"+m.format()[1];
-            View formatSummary;
             if(m.canConfigure()){
+                String formatLabel="Match format · "+m.format()[0]+"x"+m.format()[1];
                 boolean canSelect=!view.frozen&&(view.editable||view.connected&&view.ready);
                 Button formatButton=new Button(this);
                 formatButton.setAllCaps(false);formatButton.setText(formatLabel+"  ▾");
@@ -1055,15 +1054,10 @@ public final class MainActivity extends Activity {
                 formatButton.setEnabled(canSelect);
                 // Opening a selector is not a match action: one tap is enough.
                 formatButton.setOnClickListener(v->configureFormat());
-                formatSummary=formatButton;
-            }else{
-                TextView formatText=label(formatLabel,14,muted,false);
-                formatText.setGravity(Gravity.CENTER);formatText.setPadding(dp(8),dp(5),dp(8),dp(5));
-                formatSummary=formatText;
+                formatButton.setTag("match-format-summary");
+                top.addView(formatButton,new LinearLayout.LayoutParams(-1,-2));
+                top.addView(new View(this),-1,dp(6));
             }
-            formatSummary.setTag("match-format-summary");
-            top.addView(formatSummary,new LinearLayout.LayoutParams(-1,-2));
-            top.addView(new View(this),-1,dp(6));
             LinearLayout scorePanel=new LinearLayout(this);scorePanel.setOrientation(LinearLayout.VERTICAL);
             scorePanel.setTag("score-panel");scorePanel.setBackground(panelBackground());
             scorePanel.setPadding(dp(10),dp(10),dp(10),dp(8));
@@ -1080,7 +1074,7 @@ public final class MainActivity extends Activity {
                 LinearLayout side=new LinearLayout(this);side.setOrientation(LinearLayout.VERTICAL);
                 TextView name=label(team.equals("A")?"HOME":"AWAY",12,muted,true);
                 name.setGravity(Gravity.CENTER);side.addView(name,-1,-2);
-                TextView digits=label(String.format(Locale.UK,"%02d",m.score(team)),48,ACCENT,true);
+                TextView digits=label(Integer.toString(m.score(team)),48,ACCENT,true);
                 digits.setGravity(Gravity.CENTER);digits.setSingleLine(true);
                 digits.setAutoSizeTextTypeUniformWithConfiguration(24,52,1,android.util.TypedValue.COMPLEX_UNIT_SP);
                 side.addView(digits,-1,-2);if(team.equals("A"))scoreLine=digits;

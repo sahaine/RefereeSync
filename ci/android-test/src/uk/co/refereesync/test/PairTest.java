@@ -208,16 +208,15 @@ public class PairTest extends Instrumentation {
    View health=(View)get(activity,"healthLine");
    ViewGroup connection=(ViewGroup)health.getParent();
    View format=root.findViewWithTag("match-format-summary");
-   if(connection.getParent()!=pinned||format==null||format.getParent()!=pinned||
-      pinned.indexOfChild(connection)>=pinned.indexOfChild(format)||
-      pinned.indexOfChild(format)>=pinned.indexOfChild(panel)||
+   if(connection.getParent()!=pinned||format!=null||
+      pinned.indexOfChild(connection)>=pinned.indexOfChild(panel)||
       !hasDescription(connection,"Wi-Fi active match connection"))
      throw new Exception("Connection or format header misplaced");
    TextView score=(TextView)get(activity,"scoreLine"),clock=(TextView)get(activity,"clock"),
       period=(TextView)get(activity,"periodClock"),total=(TextView)get(activity,"totalClock");
    if(score==null||clock==null||period==null||total==null||
-      !String.format(java.util.Locale.UK,"%02d",expectedScore).contentEquals(score.getText()))
-     throw new Exception("Two-digit score or clock missing");
+      !Integer.toString(expectedScore).contentEquals(score.getText()))
+     throw new Exception("Natural-width score or clock missing");
    View scoreSide=(View)score.getParent(),scoreRow=(View)scoreSide.getParent(),
       periodRow=(View)period.getParent(),clockColumn=(View)clock.getParent();
    if(period.getParent()!=total.getParent()||scoreRow.getParent()!=board||periodRow.getParent()!=board||
