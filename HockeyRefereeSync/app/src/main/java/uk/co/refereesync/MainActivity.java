@@ -1088,9 +1088,9 @@ public final class MainActivity extends Activity {
             }
             LinearLayout timeColumn=new LinearLayout(this);timeColumn.setOrientation(LinearLayout.VERTICAL);
             timeColumn.setGravity(Gravity.CENTER_HORIZONTAL);
-            TextView clockLabel=label("MATCH CLOCK",11,muted,true);
-            clockLabel.setLetterSpacing(0.10f);clockLabel.setGravity(Gravity.CENTER);
-            timeColumn.addView(clockLabel,-1,-2);
+            TextView clockCaption=label("MATCH CLOCK",11,muted,true);
+            clockCaption.setLetterSpacing(0.10f);clockCaption.setGravity(Gravity.CENTER);
+            timeColumn.addView(clockCaption,-1,-2);
             clock=label("",76,navy,true);clock.setSingleLine(true);clock.setGravity(Gravity.CENTER);
             clock.setTextScaleX(0.75f);
             // Fit the enlarged clock to the available width on narrow phones.

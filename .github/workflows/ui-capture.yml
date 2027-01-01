@@ -58,3 +58,4 @@ jobs:
           if-no-files-found: error
 
 # Capture the final full-width scoreboard and clock label.
+# Capture after resolving the clock caption name collision.
