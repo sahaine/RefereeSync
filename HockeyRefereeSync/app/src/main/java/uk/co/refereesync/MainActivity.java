@@ -1141,9 +1141,13 @@ public final class MainActivity extends Activity {
             if(corner!=null&&!corner.target.isEmpty()){
                 LinearLayout cornerRow=new LinearLayout(this);cornerRow.setOrientation(LinearLayout.HORIZONTAL);
                 cornerClock=label("",22,orange,true);cornerClock.setGravity(Gravity.CENTER);
-                View spacer=new View(this);
-                cornerRow.addView(corner.team.equals("A")?cornerClock:spacer,new LinearLayout.LayoutParams(0,-2,1));
-                cornerRow.addView(corner.team.equals("B")?cornerClock:spacer,new LinearLayout.LayoutParams(0,-2,1));
+                View spacer=new View(this);spacer.setTag("corner-spacer");
+                // A plain View with wrap_content consumes the available height. Keep
+                // the opposite column at one pixel so active corners cannot hide controls.
+                cornerRow.addView(corner.team.equals("A")?cornerClock:spacer,
+                    new LinearLayout.LayoutParams(0,corner.team.equals("A")?-2:1,1));
+                cornerRow.addView(corner.team.equals("B")?cornerClock:spacer,
+                    new LinearLayout.LayoutParams(0,corner.team.equals("B")?-2:1,1));
                 scorePanel.addView(cornerRow,-1,-2);
                 cornerTaken=makeButton("Corner taken",()->{
                     if(cornerClock!=null)cornerClock.setVisibility(View.GONE);

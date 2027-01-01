@@ -468,6 +468,15 @@ public class PairTest extends Instrumentation {
       if(v==null||v.getWidth()<=0||v.getHeight()<=0)layoutError.set("Unmeasured "+tag);
      }
     });
+    runOnMainSync(()->{
+     View root=activity.getWindow().getDecorView(),controls=root.findViewWithTag("clock-controls");
+     android.graphics.Rect rect=new android.graphics.Rect();
+     if(controls==null||!controls.getGlobalVisibleRect(rect)||rect.height()<1)
+      layoutError.set("Clock controls not visible");
+     View spacer=root.findViewWithTag("corner-spacer");
+     if(active&&spacer!=null&&spacer.getHeight()>2)
+      layoutError.set("Corner spacer expanded");
+    });
     if(layoutError.get()!=null)throw new Exception(layoutError.get());
     checkSafeArea(false);status("previewReady",active?"active":"idle");
     Thread.sleep(20000);

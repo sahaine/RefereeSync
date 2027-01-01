@@ -35,12 +35,13 @@ final class MatchControlButton extends Button {
         p.setColor(color);p.setTypeface(Typeface.create(Typeface.DEFAULT,Typeface.BOLD));
         p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);
         p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);
-        float max=secondary?getWidth()-dp(35):getWidth()-dp(6);
+        float max=secondary?getWidth()-dp(48):getWidth()-dp(6);
         float width=p.measureText(caption);
         if(width>max&&max>0)p.setTextSize(p.getTextSize()*max/width);
         float textWidth=p.measureText(caption);
-        float cx=secondary?Math.min(getWidth()-textWidth/2-dp(5),dp(27)+textWidth/2):getWidth()/2f;
-        float iconX=secondary?cx-textWidth/2-dp(12):cx;
+        float start=(getWidth()-textWidth-dp(32))/2;
+        float cx=secondary?start+dp(32)+textWidth/2:getWidth()/2f;
+        float iconX=secondary?start+dp(12):cx;
         float iconY=secondary?getHeight()/2f:dp(18);
         c.save();c.translate(iconX-dp(12),iconY-dp(12));
         float d=getResources().getDisplayMetrics().density;c.scale(d,d);

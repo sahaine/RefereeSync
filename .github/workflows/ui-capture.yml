@@ -61,3 +61,5 @@ jobs:
 # Capture after resolving the clock caption name collision.
 
 # Wait for stable, measured preview controls before capture.
+
+# Verify the active corner does not expand its spacer.
