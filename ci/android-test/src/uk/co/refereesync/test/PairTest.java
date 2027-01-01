@@ -264,8 +264,11 @@ public class PairTest extends Instrumentation {
       !"AWAY".contentEquals(((TextView)teamLabels.getChildAt(1)).getText())||
       period.getParent()!=total.getParent()||scoreColumn.getChildCount()!=3||homeColumn.getChildCount()!=1)
      throw new Exception("Team labels or period summary misplaced");
-   if(timeColumn.getParent()!=board||board.indexOfChild(scoreColumn)>=board.indexOfChild(timeColumn))
-     throw new Exception("Score must be above running clock");
+   View periodRow=(View)period.getParent();
+   if(timeColumn.getParent()!=board||periodRow.getParent()!=board||
+      board.indexOfChild(scoreColumn)>=board.indexOfChild(periodRow)||
+      board.indexOfChild(periodRow)>=board.indexOfChild(timeColumn))
+     throw new Exception("Period summary must be between score and running clock");
    clockRef.set(get(activity,"clock"));
   }catch(Exception e){throw new RuntimeException(e);}});
   if(clockRef.get()==null)throw new Exception("Clock missing");

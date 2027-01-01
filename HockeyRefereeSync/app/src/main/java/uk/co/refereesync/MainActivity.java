@@ -1064,15 +1064,16 @@ public final class MainActivity extends Activity {
             timeColumn.addView(clock,new LinearLayout.LayoutParams(-1,clockHeight));
             scoreColumn.setGravity(Gravity.CENTER);
             scoreboard.addView(scoreColumn,new LinearLayout.LayoutParams(dp(210),-2));
-            scoreboard.addView(timeColumn,new LinearLayout.LayoutParams(-1,-2));
-            top.addView(scoreboard);
             LinearLayout periodRow=new LinearLayout(this);periodRow.setOrientation(LinearLayout.HORIZONTAL);
             periodRow.setGravity(Gravity.CENTER);
             periodClock=label(periodText(m),13,muted,true);periodClock.setGravity(Gravity.CENTER);
             totalClock=label("",13,muted,false);totalClock.setGravity(Gravity.CENTER);
             periodRow.addView(periodClock,-2,-2);
             LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2,-2);tp.leftMargin=dp(10);
-            periodRow.addView(totalClock,tp);top.addView(periodRow,-1,-2);
+            periodRow.addView(totalClock,tp);
+            scoreboard.addView(periodRow,new LinearLayout.LayoutParams(-1,-2));
+            scoreboard.addView(timeColumn,new LinearLayout.LayoutParams(-1,-2));
+            top.addView(scoreboard);
             if(view.recovery){
                 top.addView(label("Match recovered and paused. Check the log before continuing.",15,orange,true));
                 if(view.canRecover)top.addView(makeButton("Continue recovered match independently",()->
