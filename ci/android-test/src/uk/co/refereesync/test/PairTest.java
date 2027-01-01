@@ -269,6 +269,11 @@ public class PairTest extends Instrumentation {
       board.indexOfChild(scoreColumn)>=board.indexOfChild(periodRow)||
       board.indexOfChild(periodRow)>=board.indexOfChild(timeColumn))
      throw new Exception("Period summary must be between score and running clock");
+   View formatSummary=root.findViewWithTag("match-format-summary");
+   if(formatSummary==null||formatSummary.getParent()!=header||board.getParent()!=header||
+      header.indexOfChild(formatSummary)<=header.indexOfChild(badgeParent)||
+      header.indexOfChild(formatSummary)>=header.indexOfChild(board))
+     throw new Exception("Match format must follow connection details and precede score");
    clockRef.set(get(activity,"clock"));
   }catch(Exception e){throw new RuntimeException(e);}});
   if(clockRef.get()==null)throw new Exception("Clock missing");

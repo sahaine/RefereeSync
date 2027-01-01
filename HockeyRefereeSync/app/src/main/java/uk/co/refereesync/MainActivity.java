@@ -1034,6 +1034,21 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,-2,1);hp.leftMargin=dp(3);
             roleRow.addView(healthLine,hp);
             top.addView(roleRow);
+            String formatLabel="Match format · "+m.format()[0]+"x"+m.format()[1];
+            View formatSummary;
+            if(m.canConfigure()){
+                Button formatButton=makeButton(formatLabel,this::configureFormat,
+                    !view.frozen&&(view.editable||view.connected&&view.ready));
+                formatButton.setTextSize(14);formatButton.setTextColor(muted);
+                formatButton.setBackgroundColor(Color.TRANSPARENT);
+                formatSummary=formatButton;
+            }else{
+                TextView formatText=label(formatLabel,14,muted,false);
+                formatText.setGravity(Gravity.CENTER_VERTICAL);
+                formatSummary=formatText;
+            }
+            formatSummary.setTag("match-format-summary");
+            top.addView(formatSummary,-1,dp(36));
             top.addView(new View(this),-1,dp(6));
             LinearLayout scoreboard=new LinearLayout(this);scoreboard.setOrientation(LinearLayout.HORIZONTAL);
             scoreboard.setOrientation(LinearLayout.VERTICAL);scoreboard.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -1134,7 +1149,6 @@ public final class MainActivity extends Activity {
                 controls.addView(icon,new LinearLayout.LayoutParams(0,-1,1));
             }
             top.addView(controls,-1,dp(48));
-            if(m.canConfigure())button("Match format · "+m.format()[0]+"x"+m.format()[1],this::configureFormat,!view.frozen&&(view.editable||view.connected&&view.ready));
             if(m.canAdvance())button("Next period",()->run(s->s.session.edit("PERIOD","A",Integer.toString(m.period()+1)),false),
                 !view.frozen&&(view.editable||view.connected&&view.ready));
             gap(8);
