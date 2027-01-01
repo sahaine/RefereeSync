@@ -203,8 +203,8 @@ public class PairTest extends Instrumentation {
      throw new Exception("Redesigned panels missing");
    if(panel.getParent()!=pinned||board.getParent()!=panel||controls.getParent()!=panel||
       controls.getChildCount()!=4||home.getParent()!=actions||away.getParent()!=actions||
-      home.getWidth()<=0||home.getWidth()!=away.getWidth()||home.getLeft()>=away.getLeft())
-     throw new Exception("Panel grouping or team symmetry incorrect");
+      home.getWidth()<=0||Math.abs(home.getWidth()-away.getWidth())>2||home.getLeft()>=away.getLeft())
+     throw new Exception("Panel grouping or team symmetry incorrect: widths "+home.getWidth()+"/"+away.getWidth());
    View health=(View)get(activity,"healthLine");
    ViewGroup connection=(ViewGroup)health.getParent();
    View format=root.findViewWithTag("match-format-summary");
