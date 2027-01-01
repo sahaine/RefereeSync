@@ -240,7 +240,7 @@ public class PairTest extends Instrumentation {
    View penalty=(View)get(activity,"penaltyClock"),total=(View)get(activity,"totalClock");
    if(penalty==null||total==null||!(penalty.getParent() instanceof View))
      throw new Exception("Penalties must be pinned");
-   ViewGroup header=(ViewGroup)((View)total.getParent()).getParent();
+   ViewGroup header=(ViewGroup)controls.getParent();
    View penaltyRow=(View)penalty.getParent();
    Button pause=button(root,"Pause timer");
    ViewGroup exitRow=(ViewGroup)end.getParent();
