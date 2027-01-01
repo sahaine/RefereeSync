@@ -31,7 +31,29 @@ public final class PenaltyDisplayTest {
   adjusted.recordClock(1,0,true,-1,1000000);adjusted.running=true;adjusted.anchorMs=0;
   mono[0]=20000;
   adjusted.apply(new MatchState.Edit("adjust","ADJUST","A","+10",20000,1020000));
-  check(PenaltyDisplay.finishedWall(adjusted,30000)==1040000,"adjusted finish time");
+  check(PenaltyDisplay.finishedWall(adjusted,30000)==1030000,"correction does not delay penalty finish");
+  for(int seconds:new int[]{30,60,120,300}){
+   final long[] tick={0};
+   MatchState x=new MatchState(()->tick[0]);
+   x.running=true;x.anchorMs=0;x.recordClock(1,0,true,-1,1000000);
+   tick[0]=1000;
+   MatchState.Edit card=new MatchState.Edit("card","GREEN","A","",1000,1001000);
+   x.apply(card);
+   tick[0]=400000;
+   long before=PenaltyDisplay.signedRemaining(x,card,600000,1400000);
+   x.apply(new MatchState.Edit("remove","ADJUST","A","-"+seconds,x.elapsed(),1400000));
+   check(PenaltyDisplay.signedRemaining(x,card,600000,1400000)==before,"remove leaves penalty unchanged "+seconds);
+   MatchState.Edit later=new MatchState.Edit("later","YELLOW","B","",x.elapsed(),1400000);
+   x.apply(later);
+   check(PenaltyDisplay.signedRemaining(x,later,120000,1400000)==120000,"new card after correction");
+   x.apply(new MatchState.Edit("add","ADJUST","A","+"+seconds,x.elapsed(),1400000));
+   check(PenaltyDisplay.signedRemaining(x,card,600000,1400000)==before,"add leaves penalty unchanged "+seconds);
+   tick[0]+=202000;
+   check(PenaltyDisplay.signedRemaining(x,card,600000,1602000)==-1000,"expiry and overrun "+seconds);
+   MatchState restored=MatchState.decode(x.encode(),()->tick[0]);
+   check(PenaltyDisplay.signedRemaining(restored,card,600000,1602000)==-1000,"snapshot "+seconds);
+  }
+  check(CornerDetails.remaining(CornerDetails.start(1000000,false),1010000)==30000,"corner wall timer");
   System.out.println("PASS completed penalty visibility, pause and boundary");
  }
 }

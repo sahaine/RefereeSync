@@ -694,7 +694,8 @@ public final class MainActivity extends Activity {
                 int start=b.length();
                 String detail=IncidentDetails.display(e.kind,e.target);
                 if(!detail.isEmpty())b.append(detail.substring(3)).append(" · ");
-                if(left<=0)b.append("-").append(format((-left)/1000*1000));
+                if(left<0)b.append("-").append(format(((-left+999)/1000)*1000));
+                else if(left==0)b.append("00:00");
                 else b.append(format((left+999)/1000*1000));
                 // Darker shades of the card colours remain legible on the light background.
                 int color=e.kind.equals("GREEN")?0xff18733b:e.kind.equals("YELLOW")?0xff856000:0xffb32232;
