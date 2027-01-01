@@ -417,7 +417,7 @@ public class PairTest extends Instrumentation {
    }
    String requestedRole=args.getString("role");
    if(!"field".equals(requestedRole))c.getSharedPreferences("ui",Context.MODE_PRIVATE)
-       .edit().putBoolean("showSubs",true).commit();
+       .edit().putBoolean("showSubs",!"preview".equals(requestedRole)).commit();
    Intent launch=new Intent().setClassName(c.getPackageName(),"uk.co.refereesync.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
    activity=startActivitySync(launch);
    Intent svc=new Intent().setClassName(c.getPackageName(),"uk.co.refereesync.MatchService").setAction("uk.co.refereesync.START");
@@ -457,6 +457,18 @@ public class PairTest extends Instrumentation {
      }catch(Exception ignored){}});
      return ok.get();
     });
+    if(active)waitFor("preview clock running",()->running()&&score("A")==1&&score("B")==1);
+    // Wait for the final layout and the next timer tick, not just the first view.
+    Thread.sleep(3500);
+    AtomicReference<String> layoutError=new AtomicReference<>();
+    runOnMainSync(()->{
+     View root=activity.getWindow().getDecorView();
+     for(String tag:new String[]{"score-panel","clock-controls","team-panel:A","team-panel:B"}){
+      View v=root.findViewWithTag(tag);
+      if(v==null||v.getWidth()<=0||v.getHeight()<=0)layoutError.set("Unmeasured "+tag);
+     }
+    });
+    if(layoutError.get()!=null)throw new Exception(layoutError.get());
     checkSafeArea(false);status("previewReady",active?"active":"idle");
     Thread.sleep(20000);
     result.putString("result","PASS preview");finish(Activity.RESULT_OK,result);return;

@@ -59,3 +59,5 @@ jobs:
 
 # Capture the final full-width scoreboard and clock label.
 # Capture after resolving the clock caption name collision.
+
+# Wait for stable, measured preview controls before capture.
