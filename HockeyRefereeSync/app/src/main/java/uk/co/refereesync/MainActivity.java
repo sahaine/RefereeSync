@@ -1013,7 +1013,7 @@ public final class MainActivity extends Activity {
         if(view.state==null)body.addView(new ConnectionBadge(this,view.connectionRoute,true));
         if(view.connected&&!view.ready)body.addView(label("Link syncing…",14,muted,false));
         if(view.connectionRoute==ConnectionRoute.OTHER)body.addView(label("Other transport linked",14,muted,false));
-        if((view.usingNearby||view.usingInternet)&&!view.connected){
+        if((view.usingNearby||view.usingInternet)&&!view.connected&&!view.notice.isEmpty()){
             body.addView(label(view.notice,14,muted,false));
         }
         MatchState m=view.state;

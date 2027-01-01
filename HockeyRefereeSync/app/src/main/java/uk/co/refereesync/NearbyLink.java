@@ -156,7 +156,7 @@ final class NearbyLink implements MatchTransport {
     void host(){
         stop();hosting=true;id=LinkHandshake.newId();final int g=generation;
         final String publicId=TlsChannel.hex(id);
-        listener.status("Ready for a nearby link");
+        listener.status("");
         new Thread(()->{
             try{
                 ServerSocket ss=new ServerSocket();ss.setReuseAddress(true);ss.bind(new InetSocketAddress(PORT),4);
