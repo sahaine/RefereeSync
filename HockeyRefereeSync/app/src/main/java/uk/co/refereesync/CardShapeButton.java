@@ -3,7 +3,7 @@ package uk.co.refereesync;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.*;
-import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.widget.Button;
@@ -25,15 +25,18 @@ final class CardShapeButton extends Button {
         setAllCaps(false);setPadding(0,0,0,0);setMinWidth(0);setMinimumWidth(0);
         setMinHeight(0);setMinimumHeight(0);setGravity(Gravity.CENTER);
         setStateListAnimator(null);
-        setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000),null,new ColorDrawable(Color.WHITE)));
+        GradientDrawable shape=new GradientDrawable();
+        shape.setColor(this.kind==1?0xffe4f5e9:this.kind==2?0xfffff2ca:0xfffde7e9);
+        shape.setCornerRadius(dp(8));
+        setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000),shape,null));
         setEnabled(enabled);setOnClickListener(v->action.run());
         if(android.os.Build.VERSION.SDK_INT>=26)setTooltipText(kind+" card · "+(team.equals("A")?"Home":"Away"));
     }
     private float dp(float n){return n*getResources().getDisplayMetrics().density;}
     @Override protected void onDraw(Canvas canvas){
-        float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(dp(bright?25:15),Math.min(getWidth(),getHeight())*.34f);
+        float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(dp(12),Math.min(getWidth(),getHeight())*.32f);
         int fill=kind==1?0xffa7e3b1:kind==2?0xffffe69a:0xfff5a6a6;
-        if(bright)fill=kind==1?0xff50ef63:kind==2?0xffffe66c:0xffff3039;
+        fill=kind==1?0xff27ad57:kind==2?0xffe7b52c:0xffdc3e4b;
         int edge=kind==1?0xff24733d:kind==2?0xff806000:0xffa52532;
         paint.setStyle(Paint.Style.FILL);paint.setColor(fill);paint.setAlpha(isEnabled()?255:100);
         if(kind==1){

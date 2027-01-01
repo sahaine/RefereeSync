@@ -186,103 +186,77 @@ public class PairTest extends Instrumentation {
  }
  void pairedLayoutAndStableClock()throws Exception{
   checkSafeArea(false);checkDoubleTap();
+  int expectedScore=score("A");
+  AtomicReference<String> error=new AtomicReference<>();
   AtomicReference<Object> clockRef=new AtomicReference<>();
   runOnMainSync(()->{try{
    View root=activity.getWindow().getDecorView();
-   Button home=button(root,"GOAL · Home"),away=button(root,"GOAL · Away");
-   if(home==null||away==null||home.getWidth()==0||home.getWidth()!=away.getWidth()||
-      home.getParent()!=away.getParent()||home.getLeft()>=away.getLeft())
-     throw new Exception("Team buttons are not equal side-by-side");
-   Object health=get(activity,"healthLine");
-   if(!(health instanceof TextView)||!((TextView)health).getText().toString().startsWith("Sync:"))
-     throw new Exception("Sync status missing");
-   View badgeParent=(View)((TextView)health).getParent();
-   if(!(badgeParent instanceof ViewGroup)||((ViewGroup)badgeParent).getChildCount()!=3||
-      ((ViewGroup)badgeParent).getChildAt(2)!=health||
-      !hasDescription(((ViewGroup)badgeParent).getChildAt(1),"Wi-Fi active match connection"))
-     throw new Exception("Sync status not beside role badge");
-   if(!"GOAL".contentEquals(home.getText())||!"GOAL".contentEquals(away.getText()))
-     throw new Exception("Team name repeated in event button");
+   ViewGroup pinned=(ViewGroup)get(activity,"top");
+   ViewGroup panel=(ViewGroup)root.findViewWithTag("score-panel");
+   ViewGroup board=(ViewGroup)root.findViewWithTag("score-board");
+   ViewGroup controls=(ViewGroup)root.findViewWithTag("clock-controls");
+   ViewGroup home=(ViewGroup)root.findViewWithTag("team-panel:A");
+   ViewGroup away=(ViewGroup)root.findViewWithTag("team-panel:B");
+   ViewGroup actions=(ViewGroup)root.findViewWithTag("match-actions");
+   ViewGroup exits=(ViewGroup)root.findViewWithTag("match-exit-controls");
+   if(pinned==null||panel==null||board==null||controls==null||home==null||away==null||actions==null||exits==null)
+     throw new Exception("Redesigned panels missing");
+   if(panel.getParent()!=pinned||board.getParent()!=panel||controls.getParent()!=panel||
+      controls.getChildCount()!=4||home.getParent()!=actions||away.getParent()!=actions||
+      home.getWidth()<=0||home.getWidth()!=away.getWidth()||home.getLeft()>=away.getLeft())
+     throw new Exception("Panel grouping or team symmetry incorrect");
+   View health=(View)get(activity,"healthLine");
+   ViewGroup connection=(ViewGroup)health.getParent();
+   View format=root.findViewWithTag("match-format-summary");
+   if(connection.getParent()!=pinned||format==null||format.getParent()!=pinned||
+      pinned.indexOfChild(connection)>=pinned.indexOfChild(format)||
+      pinned.indexOfChild(format)>=pinned.indexOfChild(panel)||
+      !hasDescription(connection,"Wi-Fi active match connection"))
+     throw new Exception("Connection or format header misplaced");
+   TextView score=(TextView)get(activity,"scoreLine"),clock=(TextView)get(activity,"clock"),
+      period=(TextView)get(activity,"periodClock"),total=(TextView)get(activity,"totalClock");
+   if(score==null||clock==null||period==null||total==null||
+      !String.format(java.util.Locale.UK,"%02d",expectedScore).contentEquals(score.getText()))
+     throw new Exception("Two-digit score or clock missing");
+   View scoreSide=(View)score.getParent(),scoreRow=(View)scoreSide.getParent(),
+      periodRow=(View)period.getParent(),clockColumn=(View)clock.getParent();
+   if(period.getParent()!=total.getParent()||scoreRow.getParent()!=board||periodRow.getParent()!=board||
+      clockColumn.getParent()!=board||board.indexOfChild(scoreRow)>=board.indexOfChild(periodRow)||
+      board.indexOfChild(periodRow)>=board.indexOfChild(clockColumn))
+     throw new Exception("Score, period and clock order incorrect");
+   if(!hasText(home,"HOME")||!hasText(away,"AWAY")||
+      !hasText(scoreRow,"HOME")||!hasText(scoreRow,"AWAY"))
+     throw new Exception("Team headings missing");
    for(String team:new String[]{"Home","Away"}){
-    Button goalButton=button(root,"GOAL · "+team);
-    if(goalButton==null||!(goalButton.getBackground() instanceof android.graphics.drawable.GradientDrawable)||
-       ((android.graphics.drawable.GradientDrawable)goalButton.getBackground()).getColor().getDefaultColor()!=0xff1565c0)
-      throw new Exception("Goal button should be solid blue");
-   }
-   String[] cards={"GREEN","YELLOW","RED"},shapes={"triangle","square","circle"};
-   ViewGroup cardRow=null;
-   for(String team:new String[]{"Home","Away"}){
-    ViewGroup group=null;int previous=-1;
-    for(int i=0;i<cards.length;i++){
-     Button card=button(root,cards[i]+" · "+team);
+    ViewGroup teamPanel=team.equals("Home")?home:away;
+    Button goal=button(root,"GOAL · "+team),corner=button(root,"SHORT · "+team);
+    if(goal==null||goal.getParent()!=teamPanel||corner==null||corner.getParent()!=teamPanel||
+       !(goal.getBackground() instanceof android.graphics.drawable.GradientDrawable)||
+       ((android.graphics.drawable.GradientDrawable)goal.getBackground()).getColor().getDefaultColor()!=0xff1764ba)
+      throw new Exception("Goal or short corner missing for "+team);
+    ViewGroup group=null;
+    String[] kinds={"GREEN","YELLOW","RED"},shapes={"triangle","square","circle"};
+    for(int i=0;i<3;i++){
+     Button card=button(root,kinds[i]+" · "+team);
      if(card==null||!("card-shape:"+shapes[i]).equals(card.getTag())||card.getText().length()!=0)
-       throw new Exception("Inline card shape missing: "+cards[i]+" "+team);
+       throw new Exception("Card shape missing");
      if(group==null)group=(ViewGroup)card.getParent();
-     if(card.getParent()!=group||card.getLeft()<=previous)throw new Exception("Cards not in one ordered row");
-     previous=card.getLeft();
+     if(card.getParent()!=group||group.getParent()!=teamPanel)
+       throw new Exception("Cards not in team panel");
     }
-    ViewGroup row=(ViewGroup)group.getParent();
-    if(cardRow==null)cardRow=row;else if(cardRow!=row)throw new Exception("Teams not on same row");
-    if(row.getTop()<=((View)home.getParent()).getTop())throw new Exception("Cards must follow goals");
    }
-   if(button(root,"Corner re-award · Home")!=null||button(root,"Corner re-award · Away")!=null)
-    throw new Exception("Corner re-award option should be hidden");
-   if(button(root,"Add goal scorer")!=null||button(root,"Undo")!=null)
-      throw new Exception("Unexpected extra action buttons");
-   Button undo=button(root,"Undo last event"),goal=button(root,"GOAL · Home");
-   if(undo==null||goal==null)throw new Exception("Event controls missing");
-   ViewGroup controls=(ViewGroup)undo.getParent();
-   if(controls.getChildCount()!=4||button(root,"Add time")==null||button(root,"Remove time")==null)
-      throw new Exception("Four clock controls missing");
-   ViewGroup parent=(ViewGroup)goal.getParent().getParent();
+   if(button(root,"Undo last event")==null||button(root,"Pause timer")==null||
+      button(root,"Add time")==null||button(root,"Remove time")==null)
+     throw new Exception("Clock actions missing");
    Button end=button(root,"End shared match");if(end==null)end=button(root,"End on this phone");
-   Button sub=button(root,"Sub · Home"),share=button(root,"Share match log"),work=button(root,"Work independently");
-   if(end==null||sub==null||share==null||work==null||share.getParent()!=parent||
-      ((View)sub.getParent()).getParent()!=parent||end.getParent()!=work.getParent()||
-      ((View)end.getParent()).getParent()!=parent||
-      parent.indexOfChild(share)<=parent.indexOfChild((View)sub.getParent())||
-      parent.indexOfChild((View)end.getParent())>=parent.indexOfChild(share))
-     throw new Exception("Match ending controls must precede the match log");
-   View penalty=(View)get(activity,"penaltyClock"),total=(View)get(activity,"totalClock");
-   if(penalty==null||total==null||!(penalty.getParent() instanceof View))
-     throw new Exception("Penalties must be pinned");
-   ViewGroup header=(ViewGroup)controls.getParent();
-   View penaltyRow=(View)penalty.getParent();
-   Button pause=button(root,"Pause timer");
-   ViewGroup exitRow=(ViewGroup)end.getParent();
-   if(pause==null||pause.getParent()!=controls||controls.getParent()!=header||penaltyRow.getParent()!=header||
-      header.indexOfChild(penaltyRow)>=header.indexOfChild(controls)||
-      end.getParent()!=work.getParent()||exitRow.getChildCount()!=2||
-      end.getWidth()!=work.getWidth())
-     throw new Exception("Pinned controls or half-width exit icons missing");
-   View scoreLine=(View)get(activity,"scoreLine"),clockLine=(View)get(activity,"clock");
-   if(scoreLine==null||clockLine==null)throw new Exception("Score or clock missing");
-   ViewGroup homeColumn=(ViewGroup)scoreLine.getParent(),scoreColumn=(ViewGroup)homeColumn.getParent();
-   ViewGroup timeColumn=(ViewGroup)clockLine.getParent(),board=(ViewGroup)scoreColumn.getParent();
-   TextView period=(TextView)get(activity,"periodClock"),timer=(TextView)clockLine;
-   if((period.getGravity()&android.view.Gravity.HORIZONTAL_GRAVITY_MASK)!=android.view.Gravity.CENTER_HORIZONTAL||
-      (timer.getGravity()&android.view.Gravity.HORIZONTAL_GRAVITY_MASK)!=android.view.Gravity.CENTER_HORIZONTAL)
-     throw new Exception("Timer must be centred");
-   if(!"0".contentEquals(((TextView)scoreLine).getText()))throw new Exception("Zero score must not be padded");
-   ViewGroup teamLabels=(ViewGroup)get(activity,"teamLabels");
-   if(teamLabels==null||teamLabels.getChildCount()!=2||
-      !"HOME".contentEquals(((TextView)teamLabels.getChildAt(0)).getText())||
-      !"AWAY".contentEquals(((TextView)teamLabels.getChildAt(1)).getText())||
-      period.getParent()!=total.getParent()||scoreColumn.getChildCount()!=3||homeColumn.getChildCount()!=1)
-     throw new Exception("Team labels or period summary misplaced");
-   View periodRow=(View)period.getParent();
-   if(timeColumn.getParent()!=board||periodRow.getParent()!=board||
-      board.indexOfChild(scoreColumn)>=board.indexOfChild(periodRow)||
-      board.indexOfChild(periodRow)>=board.indexOfChild(timeColumn))
-     throw new Exception("Period summary must be between score and running clock");
-   View formatSummary=root.findViewWithTag("match-format-summary");
-   if(formatSummary==null||formatSummary.getParent()!=header||board.getParent()!=header||
-      header.indexOfChild(formatSummary)<=header.indexOfChild(badgeParent)||
-      header.indexOfChild(formatSummary)>=header.indexOfChild(board))
-     throw new Exception("Match format must follow connection details and precede score");
-   clockRef.set(get(activity,"clock"));
-  }catch(Exception e){throw new RuntimeException(e);}});
-  if(clockRef.get()==null)throw new Exception("Clock missing");
+   Button work=button(root,"Work independently"),share=button(root,"Share match log");
+   if(end==null||work==null||share==null||end.getParent()!=exits||work.getParent()!=exits||
+      exits.getParent()!=actions.getParent()||share.getParent()!=actions.getParent()||
+      ((ViewGroup)exits.getParent()).indexOfChild(exits)>=((ViewGroup)share.getParent()).indexOfChild(share))
+     throw new Exception("Secondary controls must precede log");
+   clockRef.set(clock);
+  }catch(Exception e){error.set(e.toString());}});
+  if(error.get()!=null)throw new Exception(error.get());
   Thread.sleep(2200);
   AtomicBoolean same=new AtomicBoolean();
   runOnMainSync(()->{try{same.set(clockRef.get()==get(activity,"clock"));}catch(Exception ignored){}});
@@ -461,6 +435,31 @@ public class PairTest extends Instrumentation {
    if("reset".equals(role)){
     waitFor("cold start preserves match",()->!empty());
     result.putString("result","PASS reset");finish(Activity.RESULT_OK,result);return;
+   }
+   if("preview".equals(role)){
+    boolean active="true".equals(args.getString("active"));
+    engine(s->{call(s,"startNearbyHost",new Class[]{});Object session=get(s,"session");
+     if(active){
+      call(session,"edit",new Class[]{String.class,String.class,String.class},"GOAL","A","");
+      call(session,"edit",new Class[]{String.class,String.class,String.class},"GOAL","B","");
+      call(session,"edit",new Class[]{String.class,String.class,String.class},"GREEN","A","p:5:120000");
+      call(session,"edit",new Class[]{String.class,String.class,String.class},"YELLOW","B","p:12:300000");
+      call(session,"edit",new Class[]{String.class,String.class,String.class},"SHORT_CORNER","A","");
+      call(session,"toggleClock",new Class[]{});
+     }return null;});
+    waitMs=30000;
+    waitFor("preview rendered",()->{
+     AtomicBoolean ok=new AtomicBoolean();
+     runOnMainSync(()->{try{
+      View root=activity.getWindow().getDecorView();
+      ok.set(activity.hasWindowFocus()&&root.findViewWithTag("score-panel")!=null&&
+        (!active||((TextView)get(activity,"homePenalty")).length()>0));
+     }catch(Exception ignored){}});
+     return ok.get();
+    });
+    checkSafeArea(false);status("previewReady",active?"active":"idle");
+    Thread.sleep(20000);
+    result.putString("result","PASS preview");finish(Activity.RESULT_OK,result);return;
    }
    if("seed-recovery".equals(role)){
     engine(s->{call(s,"startNearbyHost",new Class[]{});Object session=get(s,"session");

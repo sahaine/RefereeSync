@@ -537,53 +537,58 @@ public final class MainActivity extends Activity {
         }
         body.addView(row);
     }
-    private void teamHeader(){
-        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(6);
-        for(String name:new String[]{"HOME","AWAY"}){
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
-            if(name.equals("AWAY"))p.leftMargin=dp(6);
-            TextView text=label(name,15,navy,true);text.setGravity(Gravity.CENTER);
-            row.addView(text,p);
-        }
-        teamLabels=row;body.addView(row,rp);
+    private static final int PANEL=0xffffffff, BORDER=0xffdce5ed, ACCENT=0xff1764ba;
+    private GradientDrawable panelBackground(){
+        GradientDrawable d=bg(PANEL,15);d.setStroke(dp(1),BORDER);return d;
     }
-    private void teamButtons(String title,Consumer<String> action,boolean enabled){
+    private void teamPanels(boolean enabled){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(48));rp.topMargin=dp(5);
+        row.setTag("match-actions");
         for(String team:new String[]{"A","B"}){
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);
-            if(team.equals("B"))p.leftMargin=dp(6);
-            Button b=makeButton(title,()->action.accept(team),enabled);
-            // Preserve team context for screen readers and automated controls.
-            b.setContentDescription(title+" · "+(team.equals("A")?"Home":"Away"));
-            if(enabled){
-                int color=title.equals("GOAL")?0xff1565c0:title.equals("GREEN")?0xffa7e3b1:title.equals("YELLOW")?0xffffe69a:
-                    title.equals("RED")?0xfff5a6a6:title.equals("SHORT")?0xffd8c8f2:
-                    title.equals("Sub")?0xfff6c6a8:0;
-                if(color!=0){b.setBackground(bg(color,10));b.setTextColor(title.equals("GOAL")?Color.WHITE:
-                    title.equals("SHORT")||title.equals("Sub")?Color.BLACK:navy);}
+            String name=team.equals("A")?"Home":"Away";
+            LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setTag("team-panel:"+team);panel.setBackground(panelBackground());
+            panel.setPadding(dp(7),dp(8),dp(7),dp(8));
+            TextView heading=label(name.toUpperCase(Locale.UK),13,navy,true);
+            heading.setGravity(Gravity.CENTER);panel.addView(heading,-1,-2);
+            Button goal=makeButton("GOAL",()->quickIncident("GOAL",team),enabled);
+            goal.setContentDescription("GOAL · "+name);
+            if(enabled)goal.setBackground(bg(ACCENT,9));
+            LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(-1,dp(48));gp.topMargin=dp(6);
+            panel.addView(goal,gp);
+            LinearLayout cards=new LinearLayout(this);cards.setOrientation(LinearLayout.HORIZONTAL);
+            for(String kind:new String[]{"GREEN","YELLOW","RED"}){
+                CardShapeButton card=new CardShapeButton(this,kind,team,()->quickIncident(kind,team),enabled,false);
+                if(enabled&&requireDoubleTap())armDoubleTap(card);
+                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(46),1);
+                if(!kind.equals("GREEN"))cp.leftMargin=dp(3);
+                cards.addView(card,cp);
             }
-            row.addView(b,p);
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(5);panel.addView(cards,cp);
+            if(showShortCorners()){
+                Button shortButton=makeButton("SHORT CORNER",()->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
+                shortButton.setContentDescription("SHORT · "+name);
+                if(enabled){shortButton.setBackground(bg(0xffeee7fa,9));shortButton.setTextColor(0xff503775);}
+                shortButton.setTextSize(12);
+                LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(46));sp.topMargin=dp(5);panel.addView(shortButton,sp);
+            }
+            if(showSubs()){
+                Button sub=makeButton("SUB",()->substitution(team),enabled);
+                sub.setContentDescription("Sub · "+name);
+                if(enabled){sub.setBackground(bg(0xfff6c6a8,9));sub.setTextColor(navy);}
+                LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(46));sp.topMargin=dp(5);panel.addView(sub,sp);
+            }
+            LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(0,-1,1);
+            if(team.equals("B"))pp.leftMargin=dp(9);
+            row.addView(panel,pp);
+        }
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(4);
+        // MATCH_PARENT height inside a wrap-content horizontal row can collapse on some
+        // Android versions. Measure each panel to its content instead.
+        for(int i=0;i<row.getChildCount();i++){
+            LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)row.getChildAt(i).getLayoutParams();p.height=-2;
         }
         body.addView(row,rp);
-    }
-    /** Two equal team groups, each with green, yellow and red in one row. */
-    private void inlineCardButtons(boolean enabled){
-        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
-        for(String team:new String[]{"A","B"}){
-            LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.HORIZONTAL);
-            for(String kind:new String[]{"GREEN","YELLOW","RED"}){
-                CardShapeButton shape=new CardShapeButton(this,kind,team,()->quickIncident(kind,team),enabled,true);
-                if(enabled&&requireDoubleTap())armDoubleTap(shape);
-                group.addView(shape,new LinearLayout.LayoutParams(0,-1,1));
-            }
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);
-            if(team.equals("B"))p.leftMargin=dp(6);
-            row.addView(group,p);
-        }
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(52));p.topMargin=dp(5);
-        body.addView(row,p);
     }
     private void archivedMatches(){
         MatchArchive archive=new MatchArchive(new java.io.File(getFilesDir(),"match-archive"));
@@ -631,12 +636,12 @@ public final class MainActivity extends Activity {
         return view.transport+" · "+view.notice;
     }
     private String healthText(){
-        return "Sync: "+view.health+" · Rev "+view.state.revision+" / "+
+        return view.health+" · Rev "+view.state.revision+" / "+
             (view.peerConfirmedRevision<0?"–":Long.toString(view.peerConfirmedRevision));
     }
     private void updateHealthLine(){
         if(healthLine==null||view==null||view.state==null)return;
-        String local="Sync: "+view.health+" · Rev "+view.state.revision;
+        String local=view.health+" · Rev "+view.state.revision;
         String text=healthText();
         if(!text.contentEquals(healthLine.getText())){
             android.text.SpannableString styled=new android.text.SpannableString(text);
@@ -926,7 +931,7 @@ public final class MainActivity extends Activity {
             ()->withCompleteCards(()->confirm("End local match?",
             "This disconnects this phone and clears its local match and any pending edits. The other phone keeps its copy.",
             ()->run(MatchService::newJoin,false)));
-        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setTag("match-exit-controls");
         MatchControlButton stop=new MatchControlButton(this,MatchControlButton.Icon.END,
             shared?"End shared match":"End on this phone",end,!shared||view.canEndShared);
         if(requireDoubleTap())armDoubleTap(stop);
@@ -940,7 +945,7 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(0,-1,1);ip.leftMargin=dp(6);
             row.addView(independent,ip);
         }else row.addView(new View(this),new LinearLayout.LayoutParams(0,-1,1));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(5);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(52));p.topMargin=dp(7);
         body.addView(row,p);
     }
     private boolean showSubs(){return getSharedPreferences("ui",MODE_PRIVATE).getBoolean("showSubs",false);}
@@ -1028,11 +1033,11 @@ public final class MainActivity extends Activity {
             roleRow.setPadding(0,dp(3),0,dp(3));
             roleRow.addView(new RoleBadge(this,master,view.connected&&view.ready));
             LinearLayout.LayoutParams icons=new LinearLayout.LayoutParams(-2,-2);icons.leftMargin=dp(5);
-            roleRow.addView(new ConnectionBadge(this,view.connectionRoute,true),icons);
-            healthLine=label("",12,Color.BLACK,true);
+            healthLine=label("",12,muted,true);
             healthLine.setSingleLine(true);healthLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,-2,1);hp.leftMargin=dp(3);
             roleRow.addView(healthLine,hp);
+            roleRow.addView(new ConnectionBadge(this,view.connectionRoute,true),icons);
             top.addView(roleRow);
             String formatLabel="Match format · "+m.format()[0]+"x"+m.format()[1];
             View formatSummary;
@@ -1059,7 +1064,11 @@ public final class MainActivity extends Activity {
             formatSummary.setTag("match-format-summary");
             top.addView(formatSummary,new LinearLayout.LayoutParams(-1,-2));
             top.addView(new View(this),-1,dp(6));
+            LinearLayout scorePanel=new LinearLayout(this);scorePanel.setOrientation(LinearLayout.VERTICAL);
+            scorePanel.setTag("score-panel");scorePanel.setBackground(panelBackground());
+            scorePanel.setPadding(dp(10),dp(10),dp(10),dp(8));
             LinearLayout scoreboard=new LinearLayout(this);scoreboard.setOrientation(LinearLayout.HORIZONTAL);
+            scoreboard.setTag("score-board");
             scoreboard.setOrientation(LinearLayout.VERTICAL);scoreboard.setGravity(Gravity.CENTER_HORIZONTAL);
             LinearLayout scoreColumn=new LinearLayout(this);scoreColumn.setOrientation(LinearLayout.HORIZONTAL);
             scoreColumn.setGravity(Gravity.BOTTOM);
@@ -1069,7 +1078,9 @@ public final class MainActivity extends Activity {
                     scoreColumn.addView(colon,new LinearLayout.LayoutParams(dp(14),-2));
                 }
                 LinearLayout side=new LinearLayout(this);side.setOrientation(LinearLayout.VERTICAL);
-                TextView digits=label(String.format(Locale.UK,"%d",m.score(team)),52,0xff1565c0,true);
+                TextView name=label(team.equals("A")?"HOME":"AWAY",12,muted,true);
+                name.setGravity(Gravity.CENTER);side.addView(name,-1,-2);
+                TextView digits=label(String.format(Locale.UK,"%02d",m.score(team)),48,ACCENT,true);
                 digits.setGravity(Gravity.CENTER);digits.setSingleLine(true);
                 digits.setAutoSizeTextTypeUniformWithConfiguration(24,52,1,android.util.TypedValue.COMPLEX_UNIT_SP);
                 side.addView(digits,-1,-2);if(team.equals("A"))scoreLine=digits;
@@ -1077,14 +1088,14 @@ public final class MainActivity extends Activity {
             }
             LinearLayout timeColumn=new LinearLayout(this);timeColumn.setOrientation(LinearLayout.VERTICAL);
             timeColumn.setGravity(Gravity.CENTER_HORIZONTAL);
-            clock=label("",100,navy,true);clock.setSingleLine(true);clock.setGravity(Gravity.CENTER);
+            clock=label("",76,navy,true);clock.setSingleLine(true);clock.setGravity(Gravity.CENTER);
             clock.setTextScaleX(0.75f);
             // Fit the enlarged clock to the available width on narrow phones.
             float clockPx=clock.getPaint().getTextSize();
             float sampleWidth=clock.getPaint().measureText("00:00");
             float available=getResources().getDisplayMetrics().widthPixels-dp(32);
             int clockHeight=(int)Math.ceil(clockPx*Math.min(1f,available/Math.max(1f,sampleWidth))*1.35f);
-            clock.setAutoSizeTextTypeUniformWithConfiguration(36,100,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            clock.setAutoSizeTextTypeUniformWithConfiguration(32,76,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             timeColumn.addView(clock,new LinearLayout.LayoutParams(-1,clockHeight));
             scoreColumn.setGravity(Gravity.CENTER);
             scoreboard.addView(scoreColumn,new LinearLayout.LayoutParams(dp(210),-2));
@@ -1097,7 +1108,8 @@ public final class MainActivity extends Activity {
             periodRow.addView(totalClock,tp);
             scoreboard.addView(periodRow,new LinearLayout.LayoutParams(-1,-2));
             scoreboard.addView(timeColumn,new LinearLayout.LayoutParams(-1,-2));
-            top.addView(scoreboard);
+            scorePanel.addView(scoreboard,-1,-2);
+            top.addView(scorePanel,-1,-2);
             if(view.recovery){
                 top.addView(label("Match recovered and paused. Check the log before continuing.",15,orange,true));
                 if(view.canRecover)top.addView(makeButton("Continue recovered match independently",()->
@@ -1120,7 +1132,7 @@ public final class MainActivity extends Activity {
             }
             penaltyRow.addView(homePenalty,new LinearLayout.LayoutParams(0,-2,1));
             LinearLayout.LayoutParams awayParams=new LinearLayout.LayoutParams(0,-2,1);awayParams.leftMargin=dp(6);
-            penaltyRow.addView(awayPenalty,awayParams);top.addView(penaltyRow,-1,-2);
+            penaltyRow.addView(awayPenalty,awayParams);scorePanel.addView(penaltyRow,-1,-2);
             penaltyClock=homePenalty;updatePenaltySides(m);
             Edit corner=m.activeCorner();
             if(corner!=null&&!corner.target.isEmpty()){
@@ -1129,17 +1141,17 @@ public final class MainActivity extends Activity {
                 View spacer=new View(this);
                 cornerRow.addView(corner.team.equals("A")?cornerClock:spacer,new LinearLayout.LayoutParams(0,-2,1));
                 cornerRow.addView(corner.team.equals("B")?cornerClock:spacer,new LinearLayout.LayoutParams(0,-2,1));
-                top.addView(cornerRow,-1,-2);
+                scorePanel.addView(cornerRow,-1,-2);
                 cornerTaken=makeButton("Corner taken",()->{
                     if(cornerClock!=null)cornerClock.setVisibility(View.GONE);
                     if(cornerTaken!=null)cornerTaken.setVisibility(View.GONE);
                     run(s->s.session.edit("CORNER_END",corner.team,corner.id),false);
                 },enabled);
                 LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(48));cp.topMargin=dp(5);
-                top.addView(cornerTaken,cp);
+                scorePanel.addView(cornerTaken,cp);
             }
             Edit last=null;for(Edit e:m.incidents().values())last=e;final Edit undo=last;
-            LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.HORIZONTAL);controls.setTag("clock-controls");
             String clockLabel=m.clockButtonLabel();
             MatchControlButton.Icon clockIcon=m.running?MatchControlButton.Icon.PAUSE:MatchControlButton.Icon.START;
             MatchControlButton[] controlIcons={
@@ -1157,15 +1169,11 @@ public final class MainActivity extends Activity {
                 if(requireDoubleTap())armDoubleTap(icon);
                 controls.addView(icon,new LinearLayout.LayoutParams(0,-1,1));
             }
-            top.addView(controls,-1,dp(48));
+            scorePanel.addView(controls,-1,dp(56));
             if(m.canAdvance())button("Next period",()->run(s->s.session.edit("PERIOD","A",Integer.toString(m.period()+1)),false),
                 !view.frozen&&(view.editable||view.connected&&view.ready));
-            gap(8);
-            teamHeader();
-            teamButtons("GOAL",team->quickIncident("GOAL",team),enabled);
-            inlineCardButtons(enabled);
-            if(showShortCorners())teamButtons("SHORT",team->run(s->s.session.edit("SHORT_CORNER",team,""),false),enabled);
-            if(showSubs())teamButtons("Sub",this::substitution,enabled);
+            gap(4);
+            teamPanels(enabled);
             matchExitControls();
             gap(8);body.addView(label("Match log",18,navy,true));
             timelineRow("Clock Time","Match Time","Action",true);
