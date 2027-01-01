@@ -1037,18 +1037,27 @@ public final class MainActivity extends Activity {
             String formatLabel="Match format · "+m.format()[0]+"x"+m.format()[1];
             View formatSummary;
             if(m.canConfigure()){
-                Button formatButton=makeButton(formatLabel,this::configureFormat,
-                    !view.frozen&&(view.editable||view.connected&&view.ready));
-                formatButton.setTextSize(14);formatButton.setTextColor(muted);
-                formatButton.setBackgroundColor(Color.TRANSPARENT);
+                boolean canSelect=!view.frozen&&(view.editable||view.connected&&view.ready);
+                Button formatButton=new Button(this);
+                formatButton.setAllCaps(false);formatButton.setText(formatLabel+"  ▾");
+                formatButton.setContentDescription(formatLabel);
+                formatButton.setTextSize(15);formatButton.setTextColor(canSelect?navy:muted);
+                GradientDrawable outline=bg(0xfff0f5fb,10);
+                outline.setStroke(dp(1),canSelect?0xff71899c:0xffb6c3cc);
+                formatButton.setBackground(outline);formatButton.setGravity(Gravity.CENTER);
+                formatButton.setPadding(dp(12),dp(8),dp(12),dp(8));
+                formatButton.setMinHeight(dp(48));formatButton.setMinimumHeight(dp(48));
+                formatButton.setEnabled(canSelect);
+                // Opening a selector is not a match action: one tap is enough.
+                formatButton.setOnClickListener(v->configureFormat());
                 formatSummary=formatButton;
             }else{
                 TextView formatText=label(formatLabel,14,muted,false);
-                formatText.setGravity(Gravity.CENTER_VERTICAL);
+                formatText.setGravity(Gravity.CENTER);formatText.setPadding(dp(8),dp(5),dp(8),dp(5));
                 formatSummary=formatText;
             }
             formatSummary.setTag("match-format-summary");
-            top.addView(formatSummary,-1,dp(36));
+            top.addView(formatSummary,new LinearLayout.LayoutParams(-1,-2));
             top.addView(new View(this),-1,dp(6));
             LinearLayout scoreboard=new LinearLayout(this);scoreboard.setOrientation(LinearLayout.HORIZONTAL);
             scoreboard.setOrientation(LinearLayout.VERTICAL);scoreboard.setGravity(Gravity.CENTER_HORIZONTAL);

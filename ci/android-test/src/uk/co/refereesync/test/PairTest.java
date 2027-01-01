@@ -120,6 +120,12 @@ public class PairTest extends Instrumentation {
   click("Hide options");
  }
  void checkFormatPresets()throws Exception{
+  runOnMainSync(()->{
+   View v=activity.getWindow().getDecorView().findViewWithTag("match-format-summary");
+   int min=Math.round(48*activity.getResources().getDisplayMetrics().density);
+   if(!(v instanceof Button)||!v.isEnabled()||!v.isClickable()||v.getMinimumHeight()<min)
+    throw new RuntimeException("Format selector must be visible and tappable before start");
+  });
   click("Match format · 2x35");
   AtomicBoolean ok=new AtomicBoolean();
   runOnMainSync(()->{try{
