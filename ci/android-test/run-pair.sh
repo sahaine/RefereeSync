@@ -54,8 +54,16 @@ for dev in emulator-5554 emulator-5556; do
  "$ADB" -s "$dev" install -r ci/android-test/out/test.apk
  "$ADB" -s "$dev" shell pm grant uk.co.refereesync.prototype android.permission.POST_NOTIFICATIONS || true
 done
-ip=$("$ADB" -s emulator-5554 shell ip -4 addr show wlan0 | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | tr -d '\r' | head -1)
-[[ "$ip" =~ ^[0-9.]+$ ]] || { echo "Host Wi-Fi address unavailable"; exit 1; }
+# Android may report boot completed before the virtual Wi-Fi interface has
+# obtained its address. Wait for it instead of racing the network service.
+ip=""
+"$ADB" -s emulator-5554 shell svc wifi enable >/dev/null 2>&1 || true
+for i in $(seq 1 45); do
+ ip=$("$ADB" -s emulator-5554 shell ip -4 addr show wlan0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | tr -d '\r' | head -1 || true)
+ [[ "$ip" =~ ^[0-9.]+$ ]] && break
+ sleep 2
+done
+[[ "$ip" =~ ^[0-9.]+$ ]] || { echo "Host Wi-Fi address unavailable after network readiness wait"; exit 1; }
 "$ADB" -s emulator-5554 shell am instrument -w -r -e role host uk.co.refereesync.test/uk.co.refereesync.test.PairTest > "$TMP/host" 2>&1 & host=$!
 code=""
 for i in $(seq 1 120); do
