@@ -16,7 +16,7 @@ final class MatchControlButton extends Button {
     private float dp(float n){return n*getResources().getDisplayMetrics().density;}
     MatchControlButton(Context c,Icon icon,String description,Runnable action,boolean enabled){
         super(c);this.icon=icon;
-        caption=icon==Icon.ADD?"+ Time":icon==Icon.REMOVE?"− Time":
+        caption=icon==Icon.UNDO?"Undo":icon==Icon.ADD?"+ Time":icon==Icon.REMOVE?"− Time":
             icon==Icon.END?"End match":description;
         setText("");setContentDescription(description);setPadding(0,0,0,0);
         setMinWidth(0);setMinimumWidth(0);setMinHeight(0);setMinimumHeight(0);setStateListAnimator(null);

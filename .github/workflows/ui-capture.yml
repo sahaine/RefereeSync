@@ -56,3 +56,5 @@ jobs:
           path: ${{ runner.temp }}/refsync-captures/encrypted-captures.zip
           retention-days: 1
           if-no-files-found: error
+
+# Capture the final full-width scoreboard and clock label.

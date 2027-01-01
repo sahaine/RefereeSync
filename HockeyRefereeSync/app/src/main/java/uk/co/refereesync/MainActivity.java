@@ -1088,6 +1088,9 @@ public final class MainActivity extends Activity {
             }
             LinearLayout timeColumn=new LinearLayout(this);timeColumn.setOrientation(LinearLayout.VERTICAL);
             timeColumn.setGravity(Gravity.CENTER_HORIZONTAL);
+            TextView clockLabel=label("MATCH CLOCK",11,muted,true);
+            clockLabel.setLetterSpacing(0.10f);clockLabel.setGravity(Gravity.CENTER);
+            timeColumn.addView(clockLabel,-1,-2);
             clock=label("",76,navy,true);clock.setSingleLine(true);clock.setGravity(Gravity.CENTER);
             clock.setTextScaleX(0.75f);
             // Fit the enlarged clock to the available width on narrow phones.
@@ -1098,7 +1101,7 @@ public final class MainActivity extends Activity {
             clock.setAutoSizeTextTypeUniformWithConfiguration(32,76,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             timeColumn.addView(clock,new LinearLayout.LayoutParams(-1,clockHeight));
             scoreColumn.setGravity(Gravity.CENTER);
-            scoreboard.addView(scoreColumn,new LinearLayout.LayoutParams(dp(210),-2));
+            scoreboard.addView(scoreColumn,new LinearLayout.LayoutParams(-1,-2));
             LinearLayout periodRow=new LinearLayout(this);periodRow.setOrientation(LinearLayout.HORIZONTAL);
             periodRow.setGravity(Gravity.CENTER);
             periodClock=label(periodText(m),13,muted,true);periodClock.setGravity(Gravity.CENTER);
