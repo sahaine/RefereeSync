@@ -226,6 +226,10 @@ public class PairTest extends Instrumentation {
    if(score==null||clock==null||period==null||total==null||
       !Integer.toString(expectedScore).contentEquals(score.getText()))
      throw new Exception("Natural-width score or clock missing");
+   float periodSize=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,11,activity.getResources().getDisplayMetrics());
+   float totalSize=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,10,activity.getResources().getDisplayMetrics());
+   if(hasText(root,"MATCH CLOCK")||Math.abs(period.getTextSize()-periodSize)>1||Math.abs(total.getTextSize()-totalSize)>1)
+     throw new Exception("Clock caption or secondary typography incorrect");
    View scoreSide=(View)score.getParent(),scoreRow=(View)scoreSide.getParent(),
       periodRow=(View)period.getParent(),clockColumn=(View)clock.getParent();
    if(period.getParent()!=total.getParent()||scoreRow.getParent()!=board||periodRow.getParent()!=board||

@@ -1077,9 +1077,6 @@ public final class MainActivity extends Activity {
             }
             LinearLayout timeColumn=new LinearLayout(this);timeColumn.setOrientation(LinearLayout.VERTICAL);
             timeColumn.setGravity(Gravity.CENTER_HORIZONTAL);
-            TextView clockCaption=label("MATCH CLOCK",11,muted,true);
-            clockCaption.setLetterSpacing(0.10f);clockCaption.setGravity(Gravity.CENTER);
-            timeColumn.addView(clockCaption,-1,-2);
             clock=label("",76,navy,true);clock.setSingleLine(true);clock.setGravity(Gravity.CENTER);
             clock.setTextScaleX(0.75f);
             // Fit the enlarged clock to the available width on narrow phones.
@@ -1093,8 +1090,8 @@ public final class MainActivity extends Activity {
             scoreboard.addView(scoreColumn,new LinearLayout.LayoutParams(-1,-2));
             LinearLayout periodRow=new LinearLayout(this);periodRow.setOrientation(LinearLayout.HORIZONTAL);
             periodRow.setGravity(Gravity.CENTER);
-            periodClock=label(periodText(m),13,muted,true);periodClock.setGravity(Gravity.CENTER);
-            totalClock=label("",13,muted,false);totalClock.setGravity(Gravity.CENTER);
+            periodClock=label(periodText(m),11,muted,true);periodClock.setGravity(Gravity.CENTER);
+            totalClock=label("",10,muted,false);totalClock.setGravity(Gravity.CENTER);
             periodRow.addView(periodClock,-2,-2);
             LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2,-2);tp.leftMargin=dp(10);
             periodRow.addView(totalClock,tp);
